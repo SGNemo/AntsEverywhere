@@ -611,26 +611,31 @@ namespace AntVis
             }
         };
         for (int q = 0; q < count; q++) ballsOf(q);
-        // Paare in Reichweite, einmal je Bild gesucht (die Stücke rücken je Bild nur wenig)
+        // Paare in Reichweite, einmal je Bild gesucht (die Stücke rücken je Bild nur wenig), beim ersten Aufbau öfter
         std::vector<std::pair<int, int>> pairs;
-        grid.clear();
-        for (int q = 0; q < count; q++)
+        auto findPairs = [&]
         {
-            const Rest& b = R[(size_t)lie[(size_t)q]];
-            const int64_t cx = cellOf(b.pos.x), cy = cellOf(b.pos.y), cz = cellOf(b.pos.z);
-            for (int64_t x = cx - 1; x <= cx + 1; x++) for (int64_t y = cy - 1; y <= cy + 1; y++) for (int64_t z = cz - 1; z <= cz + 1; z++)
+            pairs.clear();
+            grid.clear();
+            for (int q = 0; q < count; q++)
             {
-                auto it = grid.find(id(x, y, z));
-                if (it == grid.end()) continue;
-                for (int o : it->second)
+                const Rest& b = R[(size_t)lie[(size_t)q]];
+                const int64_t cx = cellOf(b.pos.x), cy = cellOf(b.pos.y), cz = cellOf(b.pos.z);
+                for (int64_t x = cx - 1; x <= cx + 1; x++) for (int64_t y = cy - 1; y <= cy + 1; y++) for (int64_t z = cz - 1; z <= cz + 1; z++)
                 {
-                    const Rest& a = R[(size_t)lie[(size_t)o]];
-                    const float reach = 0.52f * (a.len + b.len) + 0.02f;
-                    if (m::lengthsq(a.pos - b.pos) < reach * reach) pairs.emplace_back(o, q);
+                    auto it = grid.find(id(x, y, z));
+                    if (it == grid.end()) continue;
+                    for (int o : it->second)
+                    {
+                        const Rest& a = R[(size_t)lie[(size_t)o]];
+                        const float reach = 0.52f * (a.len + b.len) + 0.02f;
+                        if (m::lengthsq(a.pos - b.pos) < reach * reach) pairs.emplace_back(o, q);
+                    }
                 }
+                grid[id(cx, cy, cz)].push_back(q);
             }
-            grid[id(cx, cy, cz)].push_back(q);
-        }
+        };
+        findPairs();
         // wer sich bewegt, weckt seine Nachbarn
         for (const auto& pr : pairs)
         {
@@ -640,10 +645,25 @@ namespace AntVis
         }
         std::vector<float3> before((size_t)count);
         for (int q = 0; q < count; q++) before[(size_t)q] = R[(size_t)lie[(size_t)q]].pos;
+        // nie durch eine Wand vom Platz weg (sonst läge es hinter der Kammerecke im Freien): bis vor die Wand zurück
+        auto behindWall = [&](Rest& b)
+        {
+            const float3 way = b.pos - b.home;
+            if (m::lengthsq(way) <= 0.05f * 0.05f || F.Solid(b.home)) return;
+            for (int k = 1; k <= 8; k++)
+                if (F.Solid(b.home + way * (k / 8.0f))) { b.pos = b.home + way * ((k - 1) / 8.0f); return; }
+        };
         // Ein ganz neues Bild (Start, Laden, Schnitt) wird gleich fertig gerechnet, sonst rückt alles sichtbar langsam nach
-        const int rounds = f.broodFresh ? 60 : 3;
+        const int rounds = f.broodFresh ? m::clamp(40000 / m::max(1, count), 60, 300) : 3; // sehr viel Brut: Ladezeit begrenzen
         for (int it = 0; it < rounds; it++)
         {
+            if (it > 0 && it % 5 == 0)
+            {
+                // Beim ersten Aufbau rücken Stücke weit genug, um an neue Nachbarn zu geraten. Und wer hinter eine Wand geriet, muss
+                // schon jetzt zurück: erst ganz am Ende landete er wieder mitten in den anderen.
+                for (int q = 0; q < count; q++) { behindWall(R[(size_t)lie[(size_t)q]]); ballsOf(q); }
+                findPairs();
+            }
             for (int q = 0; q < count; q++) { push[(size_t)q] = float3(0, 0, 0); turn[(size_t)q] = 0.0f; touch[(size_t)q] = 0.0f; squeeze[(size_t)q] = 0.0f; }
             for (const auto& pr : pairs)
             {
@@ -710,7 +730,7 @@ namespace AntVis
                 const float lift = jam > 0.0f && (push[(size_t)q].y >= -0.2f * squeeze[(size_t)q]) ? jam * calm * (0.4f + 1.2f * AP_Hash01((uint32_t)lie[(size_t)q], 77)) : 0.0f;
                 const float lim = 0.02f, l = m::length(d);
                 if (l > lim) d = d * (lim / l);
-                b.pos += d + float3(0, lift - m::min(0.003f, 0.012f * b.len) * calm, 0); // Gewicht (Eier leicht, sonst drückt es sie in den Boden)
+                b.pos += d + float3(0, lift - m::min(0.0015f, 0.006f * b.len) * calm, 0); // Gewicht (Eier leicht, sonst drückt es sie in den Boden)
                 if (b.stage != AntSim::Brood::Egg) b.yaw += m::clamp(turn[(size_t)q] * soft * calm, -0.08f, 0.08f);
                 // nicht vom Platz wegwandern: dort sucht die Pflegerin es
                 float3 h = b.pos - b.home;
@@ -759,11 +779,7 @@ namespace AntVis
             Rest& b = R[(size_t)lie[(size_t)q]];
             if (b.still >= 12) continue;
             f.broodMoving++;
-            // nie durch eine Wand vom Platz weg (sonst läge es hinter der Kammerecke im Freien): bis vor die Wand zurück
-            const float3 way = b.pos - b.home;
-            if (m::lengthsq(way) > 0.05f * 0.05f && !F.Solid(b.home))
-                for (int k = 1; k <= 8; k++)
-                    if (F.Solid(b.home + way * (k / 8.0f))) { b.pos = b.home + way * ((k - 1) / 8.0f); break; }
+            behindWall(b);
             b.openAge--;
             // höchstens 0,1 mm je Bild (außer beim ersten Aufbau): die Brut gleitet, sie springt nicht
             float3 d = b.pos - before[(size_t)q];
