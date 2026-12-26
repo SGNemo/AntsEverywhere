@@ -60,7 +60,7 @@ namespace AntSim
             }
         }
 
-        static constexpr float Scape = 0.09f;
+        static constexpr float Scape = 0.083f;
         static constexpr float Funiculus = 0.115f;
         static constexpr float LegLift = 0.03f;
     };

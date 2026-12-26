@@ -9,8 +9,8 @@ Schreibt Private/Ants/Core/AntFormen.inl (Formen als Text, gelesen von AntMeshKi
 grobe (1) für die ganze Ameise in mittlerer Entfernung. Achsen: x Seite, y oben, z vorne, cm bei Größe 1. Stab-Teile (Beine, Fühler,
 Kiefer) werden auf Länge 1 entlang +z gebracht, ihre Dicke passt zu den Stabdicken in AntPose (AP_Rod).
 Maske: R Gelenkhaut/Plattenrand (an Stab-Teilen: Helligkeit, 0 schwarzbraune Mitte … 1 gelbbraunes Gelenk), G Auge, B Haar,
-A Beine/Fühler/Kiefer. KopfA, BrustA, Kiefer und die Stab-Teile kommen aus Tools/IntroLab/kino/nah.py (Steam-Bilder), der Rest aus
-ameise.py; einfach alle npz in einen Ordner legen, bei gleichem Namen gilt die neueste.
+A Beine/Fühler/Kiefer. KopfA, Kiefer und die Stab-Teile kommen aus Tools/IntroLab/kino/nah.py (Steam-Bilder), die Brust der
+Arbeiterin aus dem Scan (brust()), der Rest aus ameise.py; einfach alle npz in einen Ordner legen, bei gleichem Namen gilt die neueste.
 """
 import base64
 import glob
@@ -31,7 +31,7 @@ TEILE = {
     "Head":          ("KopfA", 6000, 420, None, None, 150, 420),
     "Mesosoma":      ("BrustA", 4200, 420, None, None, 90, 800),
     "Petiole":       ("Stiel", 500, 60, None, None, 20, 60),
-    "Gaster":        ("LeibA", 4400, 420, None, None, 240, 1500),
+    "Gaster":        ("LeibA", 4400, 420, None, None, 999, 2700),
     "QueenHead":     ("KopfK", 6400, 0, None, None, 200, 420),
     "QueenMesosoma": ("BrustK", 6400, 0, None, None, 200, 600),
     "QueenGaster":   ("LeibK", 5600, 0, None, None, 330, 1000),
@@ -216,7 +216,7 @@ def geissel(q, seiten=11, lang=11.0):
     t, r, hell = [], [], []
     for i in range(11):
         r0 = .40 + .20 * (i / 10) ** .8
-        profil = [(0, .925), (.07, .97), (.45, 1.0), (.93, .98)] if i < 10 else [(0, .925), (.07, .97), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        profil = [(0, .885), (.07, .96), (.45, 1.0), (.93, .97)] if i < 10 else [(0, .885), (.07, .96), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.57 if u == 0 else .52)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -373,10 +373,10 @@ def brust(ringe=260, spalten=176, hr=36, hs=26):
     zu = np.sqrt(np.clip(1 - np.clip((-.034 - z) / .0172, 0, 1) ** 2.6, 0, 1)); vz = np.sqrt(np.clip(1 - np.clip((z - .055) / .0150, 0, 1) ** 3, 0, 1)); yy = yy * zu - .001 * (1 - zu)
     z8 = z[:, None]; h = halb[None]
     naht = lambda z0, tiefe, b: tiefe * np.exp(-((z8 - z0) / b) ** 2) * np.clip(1.9 - h, 0, 1)
-    rr = rr - naht(.0300 - .012 * np.sin(np.clip(halb, 0, 1.6)) ** 2, .0012, .0013) - naht(.0135 + .001 * np.cos(2 * halb), .0019, .0021)      # Naht hinter dem Vorderrücken, Mulde vor dem letzten Abschnitt
+    rr = rr - .0011 * np.exp(-((z8 - .0285) / .0035) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2 - naht(.0300 - .012 * np.sin(np.clip(halb, 0, 1.6)) ** 2, .0012, .0013) - naht(.0135 + .001 * np.cos(2 * halb), .0019, .0021)      # Naht hinter dem Vorderrücken, Mulde vor dem letzten Abschnitt
     rr = rr + .0016 * np.exp(-((z8 - .0128) / .0016) ** 2 - ((h - .55) / .09) ** 2) + .0010 * np.exp(-((z8 + .020) / .0016) ** 2 - ((h - 1.35) / .09) ** 2) - .0005 * np.exp(-((z8 + .020) / .0006) ** 2 - ((h - 1.35) / .035) ** 2)      # Atemlöcher
     z = z + .11 * np.maximum(z - .022, 0)            # Vorderrücken bis unter den Kopf gezogen, sonst klafft dort eine Lücke
-    rr = rr * (1 - .13 * np.exp(-((z8 - .0135) / .0085) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2 + .07 * np.exp(-((z8 + .014) / .012) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2)      # Taille vor dem letzten Abschnitt deutlicher: im Spiel sieht man sie sonst von oben nicht
+    rr = rr * (1 - .10 * np.exp(-((z8 - .0135) / .0085) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2 + .07 * np.exp(-((z8 + .014) / .012) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2)      # Taille vor dem letzten Abschnitt deutlicher: im Spiel sieht man sie sonst von oben nicht
     rr = rr * (zu * np.maximum(vz, .02))[:, None]; j = np.minimum(np.arange(spalten), spalten - np.arange(spalten)); rr = np.maximum(rr[:, j], 1e-5)
     V = np.stack([rr * np.sin(w), yy[:, None] + rr * np.cos(w), np.repeat(z[:, None], spalten, 1)], -1).reshape(-1, 3)
     i = np.arange((ringe - 1) * spalten); n1 = i // spalten * spalten + (i + 1) % spalten; F = np.concatenate([np.stack([i, i + spalten, n1], 1), np.stack([n1, i + spalten, n1 + spalten], 1)])
@@ -406,12 +406,26 @@ def brusthaare(q, saat=5):
     return np.concatenate(H), np.concatenate(W)
 
 
+def leibhaare(q, nr=520, ns=220, saat=6):
+    """Hinterleib der Arbeiterin: dichter anliegender Flaum nach hinten, dazu Borsten in Querreihen vor jedem Plattenrand (wie auf den Fotos) statt wirr verteilt"""
+    z = np.random.default_rng(saat); V, N = (q[k][:nr * ns].reshape(nr, ns, 3).astype(np.float64) for k in "vn"); zeile = lambda t: np.clip(np.arccos(1 - 2 * np.clip(t, .01, .985)) / np.pi * (nr - 1), 1, nr - 2).astype(int)
+    t = [z.uniform(.02, .97, 2700)]; s = [z.integers(0, ns, 2700)]; reihe = [(k - .020, 34) for k in KANTEN] + [(.14, 18), (.24, 24), (.45, 24), (.65, 24), (.80, 20), (.93, 18)]
+    for k, m in reihe:
+        w = (np.arange(m) + z.uniform(-.38, .38, m)) / m; t.append(k + z.normal(0, .006, m)); s.append((w * ns).astype(int) % ns)
+    t, s = np.concatenate(t), np.concatenate(s); i = zeile(t); p, n = V[i, s], N[i, s]; fl = np.arange(len(t)) < 2700
+    r = n * np.where(fl, .20, .85)[:, None] + [0, 0, -.9] + z.normal(0, 1, (len(t), 3)) * np.where(fl, .13, .10)[:, None]; r = norm(r - n * np.minimum((r * n).sum(1) - np.where(fl, .12, .45), 0)[:, None])
+    L = np.where(fl, z.uniform(.0045, .0075, len(t)), z.uniform(.009, .0135, len(t)))[:, None, None]; u = np.linspace(0, 1, 5)[None, :, None]
+    return p[:, None] + L * (u * r[:, None] + .16 * u * u * np.array([0, 0, -1.])), np.where(fl, .00011, .00022)[:, None]
+
+
 def main(ordner):
     teile, daten = [], bytearray(); scan = ordner == "--scan"; vor = "AFS" if scan else "AF"; ziel = ZIEL.replace(".inl", "Scan.inl") if scan else ZIEL
     for name, (film, nah, grob, lang, dicke, borsten, flaum) in (SCAN if scan else TEILE).items():
         q = scan_teil(film) if scan else dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
         if film == "BrustA":
             q = brust(); q["h"], q["w"] = brusthaare(q)
+        if film == "LeibA":
+            q["h"], q["w"] = leibhaare(q)
         stab = "kiefer" if film.startswith("Kiefer") else lang is not None
         if lang is not None:                        # nah.py legt die Helligkeit der Beine in Alpha, im Spiel heißt Alpha "ist Bein"
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
@@ -507,6 +521,7 @@ def main(ordner):
         if scan:
             o.write("// Kopf und Kiefer: bearbeitet nach dem Mikro-CT-Scan CASENT0745066 (Lasius niger), J. Katzke et al., Antscan, KIT und OIST, 2025,\n// doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0. Die Nennung ist Pflicht, siehe Tools/IntroLab/kino/scan/QUELLE.md.\n")
         else:
+            o.write("// Brust der Arbeiterin: bearbeitet nach dem Mikro-CT-Scan CASENT0745066 (Lasius niger), J. Katzke et al., Antscan, KIT und OIST, 2025,\n// doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0. Die Nennung ist Pflicht, siehe Tools/IntroLab/kino/scan/QUELLE.md.\n")
             o.write("struct AF_Teil { Part part; int stufe; int ecken; int dreiecke; int ab; float lo[3]; float sp[3]; };\n")
         o.write("static const int %s_Bytes = %d;\n" % (vor, len(daten)))
         o.write("static const AF_Teil %s_Teile[] = {\n" % vor)

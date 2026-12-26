@@ -1189,10 +1189,10 @@ namespace AntVis
             {
                 AP_Push(f, scan ? Part::HeadScan : Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                float3 gw = b.gaster + fwdG * (0.022f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
+                float3 gw = b.gaster + fwdG * (0.027f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
                 const float3 ga = pivot + bend(gw - pivot);
-                petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.077f * s * sl), s);
-                AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
+                petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.0716f * s * sl), s);
+                AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(1.03f * s * sw, 1.03f * s * sw, 0.93f * s * sl), data);
             }
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             static thread_local std::vector<float4> balls;
@@ -1233,7 +1233,7 @@ namespace AntVis
                 // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
                 AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + up * 0.0012f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.0098f * s, up, data);
+                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.0088f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen

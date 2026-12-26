@@ -29,3 +29,6 @@ Schnell ansehen: `AE_SCHNELL=1 AE_FENSTER=.27,.67,.02,.80 AE_KIEFER=0 AE_PROBE=1
 
 Fürs Spiel: `python3 ../backen.py --scan` schreibt Kopf und Kiefer nach `AntFormenScan.inl` (dort zusätzlich Hals weg, Taster und Borsten dazu). Umschalten im Spiel mit `ant.scan 0/1`, in der Vorschau mit `ANTVIS_SCAN=0` (alter Kopf). `ANTVIS_LICHT=natur` vor render.mjs gibt warmes, helles Licht von vorn wie im Spiel, Ansicht `spiel_vorn` ist die Kamera der PC-Bilder: Farben immer damit beurteilen.
 Vorgabe ist 1 (Entscheidung des Nutzers vom 25.12.2026). Blinde Prüfer am 25.12.2026: erst 4 von 6 für den Kopf von Hand, nach gefüllter Mundhöhle und neuem Panzer 2 von 3 für den Scan, nach neuem Kopfschild und glatteren Kiefern (abends, drei Runden) 10 von 10 für den Scan.
+
+Brust im Spiel: `brust()` in `../backen.py` nimmt den Rumpf aus `BrustA.npz` und setzt gleichmäßige Hüften an (`HUEFTE`, die Spitzen müssen zu `coxa` in AntPose.cpp passen). Sie steht in AntFormen.inl und gilt unabhängig von `ant.scan`. Beinlängen in `SimCore/include/antsim/AntRig.h`: hinten nach dem Scan (Schenkel 1,08 mm, Schiene 0,95 mm), vorn und Mitte geschätzt, wegen der Knie-Höhe etwas kürzer.
+Eingabe für `backen.py ORDNER`: die npz-Sätze liegen in den Projektdateien (`ameisen/formen-stand-pr374/`).
