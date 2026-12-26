@@ -82,7 +82,7 @@ def wandstoff():
     mi.data_type = "RGBA"; sk.operation = "SCALE"
     L(rechne("MULTIPLY", zug.outputs[0], 0.92), mi.inputs[0]); L(b.inputs["Base Color"].links[0].from_socket, mi.inputs[6]); L(weich.outputs[0], mi.inputs[7])
     L(mi.outputs[2], sk.inputs[0]); L(k, sk.inputs["Scale"]); L(sk.outputs[0], b.inputs["Base Color"])
-    bu = X("ShaderNodeBump"); bu.inputs[0].default_value, bu.inputs[1].default_value = 0.7, 0.03
+    bu = X("ShaderNodeBump"); bu.inputs[0].default_value, bu.inputs[1].default_value = 1.0, 0.06
     L(k, bu.inputs["Height"]); L(nm.outputs[0], bu.inputs["Normal"]); L(bu.outputs[0], b.inputs["Normal"])
     b.inputs["Roughness"].default_value = 0.92
     b.inputs["Specular IOR Level"].default_value = 0.25

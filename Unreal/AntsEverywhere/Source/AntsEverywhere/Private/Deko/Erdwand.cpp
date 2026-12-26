@@ -147,9 +147,9 @@ namespace Deko
 				if (b < 0.22f + 0.60f * moos) Setzen(MoosA + (int)(g * 3.999f), x, 0.02f + 0.40f * a * a, ueber * (0.55f + 0.4f * d), 0.30f + 0.42f * c1, 0.35f + 1.2f * a, 0.4f * (e - 0.5f), dreh, d);
 				if (k % 9 == 0) Setzen(WurzelA + (int)(a * 3.999f), x + 0.4f * (b - 0.5f), 0.16f + 0.25f * c1, 0.06f + 0.75f * ueber, 0.65f + 0.65f * d, 0.0f, 0.3f * (e - 0.5f), Aussen(x) + 0.6f * (g - 0.5f), b);
 				// Lose Krümel und Bröckchen auf und unter der Kante
-				for (int q = 0; q < 3; q++)
+				for (int q = 0; q < 7; q++)
 				{
-					const float kx = x + Schritt * z.Next(), h1 = z.Next(), kt = 0.05f + 2.6f * h1 * h1, h2 = z.Next(), kg = 0.07f + 0.30f * h2 * h2 * h2 * h2;
+					const float kx = x + Schritt * z.Next(), h1 = z.Next(), kt = 0.05f + 2.6f * h1 * h1, h2 = z.Next(), kg = 0.035f + 0.04f * h1 + 0.22f * h2 * h2 * h2 * h2 * h2 * h2;
 					const float kd = 2.0f * Pi * z.Next();
 					if (kt < 0.5f || Fest(i, kt + 0.2f)) Setzen(KrumeA + (q & 1), kx, kt, m::max(0.02f, Vor(kx + versatz, kt) - 0.12f * kg), kg, 0.7f * (h2 - 0.3f), 0.8f * (h1 - 0.5f), kd, h1);
 				}
