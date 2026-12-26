@@ -89,6 +89,8 @@ namespace AntSim
         float restStir = 60.0f;          // ... und dann für so viele s (Oh 2026: 0 bis 300 s Aktivität, meist als Arbeit)
         float restSqueeze = 4.0f;        // ... solange der Platz nicht voller ist als das (1 = voll belegt)
         float restAir = 0.13f;           // ... und höchstens so viele je mm³ Luft im 4-mm-Block (ein Leib hat etwa 1,9 mm³, 0,13 = ein Viertel gefüllt): sonst stecken die Körper in engen Gängen ineinander, 0 = aus
+        float restAirTight = 0.3f;       // ... und so viele, solange viele keinen Platz im Nest finden: dann rücken sie dicht zusammen, wie eine frisch eingezogene Kolonie (Annahme), 0 = aus
+        float waitDig = 0.25f;           // Wer vor dem vollen Nest wartet, gräbt mit, bis so ein Anteil der Arbeiterinnen am Bau ist (Annahme: mehr stehen sich im Weg)
         float restRoomTunnel = 0.4f;      // ... im Gang nur dieser Anteil davon, damit der Weg frei bleibt
         float waitTrail = 6.0f;           // wer draußen wartet, setzt sich nur dorthin, wo die Futterspur höchstens so stark ist (Passagen, Annahme), und hält enge Durchgänge frei
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer

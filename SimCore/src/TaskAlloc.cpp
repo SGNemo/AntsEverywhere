@@ -136,6 +136,7 @@ namespace AntSim
             for (int i = 1; i < ants.Length(); i++)
                 if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
             stats[AntStat::RestWaiting] = waiting;
+            const float tight = TaskRules::Tight(s, waiting, (int)ants.Length()), room = s.restRoom * tight, airRoom = s.restAir * tight;
             // Plätze je belegtem Block zählen (jeder für sich, darum auf alle Kerne verteilt)
             auto places = [&](int begin, int end) {
                 const int sx = grid.size.x, sxy = grid.size.x * grid.size.y;
@@ -166,7 +167,7 @@ namespace AntSim
                         else if (AntUtil::Holds(grid, cells, q)) spots++;
                     }
                     float mm = grid.cell * 10.0f;
-                    restLoad[k] = restLoad[k] / TaskRules::RestPlaces(s.restRoom * (chamber ? 1.0f : s.restRoomTunnel), s.restAir, spots, air, mm);
+                    restLoad[k] = restLoad[k] / TaskRules::RestPlaces(room * (chamber ? 1.0f : s.restRoomTunnel), airRoom, spots, air, mm);
                 }
             };
             if (Jobs::Parallel && blocks.size() >= 64) Jobs::ParallelFor((int)blocks.size(), 16, places);
@@ -388,7 +389,7 @@ namespace AntSim
                     if (!TaskRules::Mine(t) || hungry) continue; // hungrig: nur Futtersuche (unten) und Betteln (Ernährung)
                     if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
                     if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
-                    if (t == Task::Dig && queued) continue;
+                    if (t == Task::Dig && queued && digRoom * ts.digShareMax <= ts.digShareMax - ts.waitDig) continue;
                     if (t == Task::BroodMove && restForager) continue; // Brut tragen Junge und Mittlere, nicht die Sammlerinnen
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
