@@ -236,7 +236,7 @@ void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
 	for (UStaticMeshComponent* C : { StreamRock.Get(), StreamFall.Get() }) if (C) C->SetRelativeTransform(T);
 	Show(StreamRock);
 	Show(StreamFall);
-	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), Tri.Num() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
+	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), (int32)B.tri.size() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
 }
 
 void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
