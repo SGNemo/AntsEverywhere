@@ -996,7 +996,7 @@ def stein_material(h, key, tex):
     h["setp"](m, "used_with_nanite", True)
     code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
     if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
-        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.9, 2.25, 3.1), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.5, 1.5, 1.7), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
     cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
@@ -1040,7 +1040,7 @@ for (int o = 0; o < 2; o++)
 	if (o == 0) a = s; else b = s;
 }
 float rille = 0.5 + 0.5 * sin(UV.x * 44.0 + 5.0 * b);
-float3 col = lerp(float3(0.150, 0.098, 0.058), float3(0.360, 0.280, 0.185), smoothstep(0.25, 0.75, a));
+float3 col = lerp(float3(0.085, 0.055, 0.034), float3(0.215, 0.158, 0.100), smoothstep(0.25, 0.75, a));
 col *= (0.72 + 0.40 * b) * lerp(0.82, 1.06, rille);
 float erde = smoothstep(0.52, 0.66, 0.55 * b + 0.45 * (1.0 - a));
 col = lerp(col, float3(0.100, 0.078, 0.058) * (0.7 + 0.6 * b), 0.85 * erde);

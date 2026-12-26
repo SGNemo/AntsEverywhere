@@ -21,9 +21,10 @@ namespace AntSim
         int NestColumns = 0;  // Spalten mit Nest; 0 = nichts zu öffnen
 
         /// Rechnet die Öffnung neu. side wie CutInfo (0 vorne, 1 links, 2 hinten, 3 rechts). steep = Zellen Tiefe je Zelle
-        /// Abstand (kleiner = breiter offen), amount 0..1 blendet die Öffnung auf.
+        /// Abstand (kleiner = breiter offen), amount 0..1 blendet die Öffnung auf. relief = wie weit die Bruchfläche je Spalte
+        /// vorsteht (Zellen, U * Y Werte, leer = nur Rauschen), damit sie zu einem Foto der Erde passt.
         void Build(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
-                   const NativeArray<ushort>& distOut, int side, float steep = 1.3f, float amount = 1.0f);
+                   const NativeArray<ushort>& distOut, int side, float steep = 1.3f, float amount = 1.0f, const std::vector<float>* relief = nullptr);
 
         /// Trägt die Öffnung in einen Schnitt ein. Das Fenster muss leben, solange der Schnitt benutzt wird.
         void Apply(CutInfo& cut) const

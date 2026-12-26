@@ -52,7 +52,7 @@ namespace AntSim
     }
 
     void NestWindow::Build(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
-                           const NativeArray<ushort>& distOut, int side, float steep, float amount)
+                           const NativeArray<ushort>& distOut, int side, float steep, float amount, const std::vector<float>* relief)
     {
         Side = side;
         const bool across = side == 0 || side == 2;
@@ -252,7 +252,10 @@ namespace AntSim
                     const float x = wu[i], z = wy[i];
                     const float r = 6.0f * Clod(x, z, 12.0f, 3) + 3.5f * Clod(x, z, 5.5f, 17) + 2.0f * Clod((float)u, (float)y, 2.6f, 29) + 0.8f * Dice(u, y) - 5.0f;
                     const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
-                    e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
+                    const bool scan = relief && relief->size() == n;
+                    // Mit dem Scan kommen Steine, Klumpen und Risse aus ihm, das Rauschen raut nur noch auf
+                    const float out = scan ? (*relief)[i] + 0.3f * std::max(r, -2.5f) : std::max(r, -2.5f);
+                    e = std::min(std::max(0.0f, e - out * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
             // Grassode: dicht unter der Oberfläche bleibt die Erde vorn stehen (etwa 5 bis 9 mm, unten ausgefranst),

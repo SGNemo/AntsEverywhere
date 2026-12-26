@@ -2038,7 +2038,7 @@ namespace AntVis
             }
     }
 
-    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look)
+    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look, float3 chest, float3 tail)
     {
         struct Box { float3 lo, hi; };
         static const std::vector<Box> boxes = [] {
@@ -2072,9 +2072,13 @@ namespace AntVis
             for (int p = 0; p < (int)Part::Count; p++)
                 for (const Inst& i : f.list[p])
                 {
-                    if (!isAnt(i) || (i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
-                    bool hit = gap(p, i, cam) < 0.09f;
-                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.13f - 0.0125f * k; // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
+                    // Auch Brut: Vor der Königin lag sie als weiße Wand, von ihr selbst war nichts zu sehen (PC-Runde 24)
+                    if ((i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
+                    bool hit = gap(p, i, cam) < (isAnt(i) ? 0.09f : 0.16f);
+                    for (int k = 1; behind && k < 8 && !hit; k++) {
+                        const float r = 0.13f - 0.0125f * k;
+                        hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < r || gap(p, i, m::lerp(cam, chest, k / 8.0f)) < 0.7f * r || gap(p, i, m::lerp(cam, tail, k / 8.0f)) < 0.5f * r;
+                    } // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
                     if (hit) gone.push_back(i.key >> 16);
                 }
         std::sort(gone.begin(), gone.end());
@@ -2084,9 +2088,9 @@ namespace AntVis
             const bool leg = p == (int)Part::Femur || p == (int)Part::Tibia || p == (int)Part::Tarsus;
             std::vector<Inst>& l = f.list[p];
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
-                if (ride && isAnt(i))
+                if (ride)
                 {
-                    if ((i.key >> 16) == me) return leg && !behind;
+                    if (isAnt(i) && (i.key >> 16) == me) return leg && !behind;
                     if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
                 }
                 if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;

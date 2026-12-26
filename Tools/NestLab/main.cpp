@@ -3,6 +3,7 @@
 // nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
 #include "Bruch.h"
+#include "Erdwand.h"
 #include "AntPose.h"
 #include "AntRideCam.h"
 #include "antsim/NestWindow.h"
@@ -231,7 +232,18 @@ static int Zeigen(int c, char** v)
 	const int X = g.size.x, Y = g.size.y, Z = g.size.z;
 	NestWindow fenster;
 	const auto t0 = std::chrono::steady_clock::now();
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f);
+	std::vector<float> relief;
+	Deko::WandRelief(g, w.Soil.InitialHeight, side, relief);
+	{
+		// für Tools/Deko/boden_bild.js: Becken (Unreal: x = Sim z, y = Sim x) und Oberkante wie im Spiel
+		float k[8];
+		Deko::WandKante(g, w.Soil.InitialHeight, side, k);
+		std::string s = "{\"seite\":" + std::to_string(side) + ",\"rand\":[" + std::to_string(g.origin.z) + "," + std::to_string(g.origin.z + g.size.z * g.cell) + "," + std::to_string(g.origin.x) + "," + std::to_string(g.origin.x + g.size.x * g.cell) + "],\"kante\":[";
+		for (int i = 0; i < 8; i++) s += (i ? "," : "") + std::to_string(k[i]);
+		std::ofstream(dir + "/wand.json") << s << "]}";
+	}
+	std::printf("Relief in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	Dump(dir + "/oeffnung.bin", fenster.Open);
 	Deko::Bruch bruch;

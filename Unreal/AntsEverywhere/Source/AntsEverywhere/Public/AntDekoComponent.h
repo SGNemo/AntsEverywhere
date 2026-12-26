@@ -101,6 +101,7 @@ private:
 	float UmlandWind = -1.f;
 	FWand WandEnden[4], WandBecken;  // je Seite die Enden neben dem Becken, dazu das Stück vor dem Becken auf der gezeigten Seite
 	int32 WandSeite = -1;
+	const void* WandCut = nullptr;   // Nestöffnung, mit der die Wand gebaut ist (nur zum Vergleichen)
 	unsigned long long WandStand = 0;
 	double WandNext = 0.0;
 	bool bGlassOpen = false;         // Natur: Pflanzen im Becken hängen über die Kante, keine Scheibe hält sie auf

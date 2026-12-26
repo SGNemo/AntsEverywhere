@@ -57,7 +57,7 @@ void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Bac
 void AAntCameraPawn::SetHeadLamp(float Amount)
 {
 	// Gleichmäßig hell statt mit dem Quadrat des Abstands: sonst brannte aus, was der Kamera nah war (PC-Runde 23)
-	HeadLamp->SetIntensity(3.5f * Amount);
+	HeadLamp->SetIntensity(1.9f * Amount);
 	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
 }
 

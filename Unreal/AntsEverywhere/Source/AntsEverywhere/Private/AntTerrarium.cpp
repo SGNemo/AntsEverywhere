@@ -12,8 +12,10 @@
 #include "Deko/DekoLayout.h"
 #include "Deko/BachForm.h"
 #include "Deko/Bruch.h"
+#include "Deko/Erdwand.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -120,7 +122,9 @@ struct FNestJob
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
 		Window = MakeShared<AntSim::NestWindow>();
-		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount);
+		std::vector<float> Relief;
+		Deko::WandRelief(Soil.Grid, Soil.InitialHeight, Side, Relief);
+		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount, &Relief);
 		// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
 		if (Amount >= 1.f) { Bruch = MakeShared<Deko::Bruch>(); Deko::BuildBruch(Soil, *Window, *Bruch); }
 		bDone = true;
@@ -1229,6 +1233,17 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		else S.Window.Reset();
 		if (S.Window && Loose && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = Loose; BruchStep = 0; }
 	}
+	// M_Sand zeigt in der Grube die Aufnahme der Erdwand und braucht dafür deren Seite und Oberkante
+	const int32 Pit = S.Window ? S.Window->Side : S.MeshWindow ? S.MeshWindow->Side : -1;
+	if (SandShown && Pit != GrubeShown)
+	{
+		GrubeShown = Pit;
+		SandShown->SetScalarParameterValue(TEXT("Grube"), (float)Pit);
+		float Edge[8] = {};
+		if (Pit >= 0) Deko::WandKante(SoilSys.Grid, SoilSys.InitialHeight, Pit, Edge);
+		SandShown->SetVectorParameterValue(TEXT("KanteA"), FLinearColor(Edge[0], Edge[1], Edge[2], Edge[3]));
+		SandShown->SetVectorParameterValue(TEXT("KanteB"), FLinearColor(Edge[4], Edge[5], Edge[6], Edge[7]));
+	}
 	if (BruchStep >= 0 && (!S.Bruch || !Habitat->ShowBruch(S.Bruch.Get(), BruchStep))) BruchStep = -1;
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
@@ -1253,9 +1268,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
+	TArray<FBox> RoomBoxes;
 	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
 	// brannten weiß aus, während die Ameisen daneben schwarz blieben (PC-Runden 21 bis 23). So bekommt alles etwa gleich viel.
-	constexpr float LampLux = 2.5f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
+	constexpr float LampLux = 1.8f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1294,6 +1310,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			L->SetLightColor(FLinearColor(1.f, 0.90f, 0.78f));
 			L->SetAttenuationRadius(6.f);
 			L->SetSourceRadius(0.35f); // breiter Glanz: daran erkennt man die dunklen Körper
+			L->SetSpecularScale(0.35f); // voll spiegelte der feuchte Boden so dicht an der Lampe weiß (PC-Runde 24)
 			L->RegisterComponent();
 			NestLamps.Add(L);
 		}
@@ -1302,7 +1319,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
-		RoomBox += FBox(Want - Reach, Want + Reach);
+		RoomBoxes.Add(FBox(Want - Reach, Want + Reach));
+		RoomBox += RoomBoxes.Last();
 		L->SetIntensity(LampLux * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
@@ -1316,11 +1334,28 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
 		const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
 		const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
-		FillUp = FMath::Clamp(0.8f * 14.f * Over / FMath::Max(Away * g.cell, 1.f), 0.f, 8.f);
+		FillFar = Away * g.cell + 30.f;
+		FillUp = FMath::Clamp(0.8f * FillFar * Over / FMath::Max(Away * g.cell, 1.f), 0.f, 16.f);
 		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
 		{
 			bNestFramed = true;
-			Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform()), Away * g.cell, Over);
+			// An die Kammer der Königin heran, mit so vielen Nachbarkammern, dass jede Ameise noch gut zu sehen ist. Das ganze Nest
+			// auf einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
+			FVector Heart = RoomBox.GetCenter();
+			const auto& Ants = S.World.Ants.Ants;
+			const auto& Bodies = S.World.Motion.Bodies;
+			for (int32 i = 0; i < FMath::Min(Ants.Length(), Bodies.Length()); i++)
+				if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) { const FVector Q = SimSpace::ToUE(Bodies[i].thorax); if (RoomBox.ExpandBy(1.0).IsInside(Q)) Heart = Q; break; }
+			RoomBoxes.Sort([&](const FBox& A, const FBox& B) { return A.ComputeSquaredDistanceToPoint(Heart) < B.ComputeSquaredDistanceToPoint(Heart); });
+			FBox Near(ForceInit);
+			for (const FBox& Room : RoomBoxes)
+			{
+				const FBox Both = Near.IsValid ? Near + Room : Room;
+				const FVector Size = Both.GetSize();
+				if (Near.IsValid && (FMath::Max(Size.X, Size.Y) > 5.5f || Size.Z > 3.2f)) continue;
+				Near = Both;
+			}
+			Pawn->FrameNest(Near.TransformBy(GetActorTransform()), Away * g.cell, Over);
 		}
 	}
 
@@ -1329,24 +1364,34 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		if (!NestFill)
 		{
-			NestFill = NewObject<UPointLightComponent>(this);
+			NestFill = NewObject<USpotLightComponent>(this);
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
 			NestFill->SetLightColor(FLinearColor(1.f, 0.94f, 0.86f)); // Tageslicht; warm wirkte die Erde orange
-			NestFill->SetAttenuationRadius(60.f); // kleiner war es ein Taschenlampenkegel
-			NestFill->SetSourceRadius(1.5f);
+			NestFill->SetAttenuationRadius(120.f);
+			// Breiter, weich auslaufender Kegel: Der Rand liegt außerhalb der Grube, sonst sähe es nach Taschenlampe aus
+			NestFill->SetInnerConeAngle(8.f);
+			NestFill->SetOuterConeAngle(24.f);
+			NestFill->SetSourceRadius(2.5f);
 			NestFill->SetCastShadows(true); // erst der Schatten der Decke macht aus einer Kammer einen Hohlraum
-			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
 			NestFill->RegisterComponent();
 		}
-		// 14 cm vor der Mitte der Kammern, seitlich und so hoch, dass es noch unter der Grassode hindurch hineinscheint
+		// 30 cm vor der Scheibe: 14 cm vor den Kammern waren nur wenige vor der Wand, Wurzeln und Wandkante brannten weiß aus (PC-Runde 24).
+		// Seitlich und so hoch, dass es noch unter der Grassode hindurch hineinscheint
 		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
-		if (Lit > 0) FillGoal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, FillUp);
+		if (Lit > 0) {
+			FillAim = Middle / Lit;
+			FillGoal = FillAim + Out * FillFar + FVector(-Out.Y, Out.X, 0.0) * (0.36f * FillFar) + FVector(0.0, 0.0, FillUp);
+		}
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, FillGoal, DeltaSeconds, 1.5f) : FillGoal);
-		// 0,1 cd ergeben dort rund 4 lx, etwa so viel wie die Sonne (geschätzt). Flach machte es nur ohne Schatten (Runde 21)
-		NestFill->SetIntensity(0.10f * FillGlow);
+		NestFill->SetRelativeRotation((FillAim - NestFill->GetRelativeLocation()).Rotation());
+		// Glanz auf den Panzern nur draußen: Im Zimmer spiegelte er sich als Lichtpunkt in der Scheibe
+		NestFill->SetSpecularScale(bNature ? 0.6f : 0.f);
+		// rund 7 lx am Nest, etwas mehr als die Sonne draußen (geschätzt, Runde 24 war mit 5 lx noch düster)
+		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
+		NestFill->SetIntensity(7.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }

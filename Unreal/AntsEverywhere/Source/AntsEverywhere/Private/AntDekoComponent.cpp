@@ -613,10 +613,12 @@ void UAntDekoComponent::UpdateWand(const AntSim::SimWorld& W, const AntSim::CutI
 
 	// Das Stück vor dem Becken folgt der Erde dahinter: ab und zu nachsehen, neu bauen nur, wenn sich an der Scheibe etwas getan hat
 	const double Now = FPlatformTime::Seconds();
-	if (Seite != WandSeite || Now >= WandNext)
+	// Geht das Nest auf oder zu, muss die Wand jede Stufe gleich mitmachen: 0,8 s später stand dort eine glatte Fläche (PC-Runde 24)
+	if (Seite != WandSeite || Now >= WandNext || Cut.open != WandCut)
 	{
 		if (Seite != WandSeite) WandStand = 0;
 		WandSeite = Seite;
+		WandCut = Cut.open;
 		WandNext = Now + 0.8;
 		Deko::WandNetz B;
 		if (Deko::BuildWandBecken(W, Cut, GroundZ, Seite, WandStand, B)) { ShowWand(WandBecken, B); WandBecken.bShown = false; }
