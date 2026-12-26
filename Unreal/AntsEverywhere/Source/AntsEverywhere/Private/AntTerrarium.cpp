@@ -99,7 +99,8 @@ struct FNestJob
 {
 	Deko::BruchBoden Soil;
 	decltype(AntSim::AntSystem::DistOut) DistOut;
-	int32 Side = 0;
+	int32 For = 0;                   // Seite, von der der Spieler schaut
+	TSharedPtr<const AntSim::NestWindow> Last; // schon offen: Seite und Kamera bleiben, solange er dort steht
 	float Amount = 0.f;
 	TSharedPtr<AntSim::NestWindow> Window;
 	TSharedPtr<Deko::Bruch> Bruch;
@@ -131,9 +132,15 @@ struct FNestJob
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
 		Window = MakeShared<AntSim::NestWindow>();
+		AntSim::NestView View;
+		int32 Side = For;
+		if (Last && Last->For == For) { Side = Last->Side; View = Last->View; }
+		else Side = AntSim::NestWindow::BestSide(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, For, &Heart, &Keep, &Brood, View);
 		std::vector<float> Relief;
 		Deko::WandRelief(Soil.Grid, Soil.InitialHeight, Side, Relief);
 		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount, &Relief, &Heart, &Keep, &Brood);
+		Window->For = For;
+		Window->View = View;
 		// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
 		if (Amount >= 1.f) { Bruch = MakeShared<Deko::Bruch>(); Deko::BuildBruch(Soil, *Window, *Bruch); }
 		bDone = true;
@@ -1150,7 +1157,8 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_NestlichtKopie);
 			St->bWantWindow = false;
 			St->NestJob = MakeShared<FNestJob>(St->World);
-			St->NestJob->Side = St->WantSide;
+			St->NestJob->For = St->WantSide;
+			St->NestJob->Last = St->Window;
 			St->NestJob->Amount = St->WantAmount;
 			UE::Tasks::Launch(TEXT("AntSim_Nestlicht"), [Job = St->NestJob]() { Job->Run(); }, UE::Tasks::ETaskPriority::BackgroundNormal);
 		}
@@ -1272,10 +1280,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	if (BruchStep >= 0 && (!S.Bruch || !Habitat->ShowBruch(S.Bruch.Get(), BruchStep))) BruchStep = -1;
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
-	const int32 Side = CutSide < 4 ? CutSide : (S.Window ? S.Window->Side : 0);
+	const int32 From = CutSide < 4 ? CutSide : (S.Window ? S.Window->For : 0);
 	NestTimer -= DeltaSeconds;
 	const bool bWindow = NestOpen > 0.f || Was > 0.f || S.Window; // sonst leuchten nur die Kammern
-	const bool bStep = NestOpen != Was, bSide = S.Window && S.Window->Side != Side;
+	const bool bStep = NestOpen != Was, bSide = S.Window && S.Window->For != From;
 	// Beim Auf- und Zublenden in Stufen, sonst alle 2 s, weil weiter gegraben wird. Gerechnet wird nebenher (FNestJob).
 	const bool bDue = bWindow && (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f)));
 	if (bDue && S.bStep) NestTimer = 0.f; // die vorige Stufe ist noch nicht zu sehen: gleich danach
@@ -1283,13 +1291,14 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		NestTimer = bStep ? 0.12f : 2.f;
 		S.bWantWindow = true;
-		S.WantSide = Side;
+		S.WantSide = From;
 		S.WantAmount = NestOpen * NestOpen * (3.f - 2.f * NestOpen);
 		NestSent = NestOpen;
 	}
 
 	// Lämpchen: je fertiger Kammer eines, bei offener Erde etwas vor der Mitte. Es hält Abstand zu Decke und Rand: Millimeter
 	// daneben ist Erde hundertmal heller als das Zimmerlicht und brannte am PC weiß aus (Runde 21).
+	const int32 Side = S.Window ? S.Window->Side : From; // geöffnet ist vielleicht eine andere Seite (NestWindow::BestSide)
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z)); // von der Erde zur Kamera
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
@@ -1357,59 +1366,23 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		FillAim = Middle / Lit;
 		if (S.Window && S.Window->Rooms.size() > 0)
 		{
-			// Aufgeschnittene Kammern, die wichtigste (Königin) zuerst: an sie heran und mit so vielen Nachbarn, dass jede Ameise noch gut
-			// zu sehen ist. Das ganze Nest auf einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
-			FBox Near(ForceInit);
-			for (const AntSim::NestWindow::Room& R : S.Window->Rooms)
+			// Die Königin und so viele Nachbarkammern, dass jede Ameise noch gut zu sehen ist (NestWindow::Look). Das ganze Nest auf
+			// einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
+			const AntSim::NestView& View = S.Window->View;
+			if (View.any)
 			{
-				const auto Corner = [&](int u, int y, float d) {
-					const float X = (float)g.size.x, Z = (float)g.size.z, c = (float)u;
-					const AntSim::float3 q = Side == 0 ? AntSim::float3(c, (float)y, d) : Side == 1 ? AntSim::float3(d, (float)y, c) : Side == 2 ? AntSim::float3(c, (float)y, Z - d) : AntSim::float3(X - d, (float)y, c);
-					return SimSpace::ToUE(g.origin + q * g.cell);
-				};
-				FBox Room(ForceInit);
-				Room += Corner(R.u0, R.y0, R.depth - 6.f);
-				Room += Corner(R.u1 + 1, R.y1 + 1, R.depth + 6.f);
-				const FBox Both = Near.IsValid ? Near + Room : Room;
-				const FVector Size = Both.GetSize();
-				if (Near.IsValid && (FMath::Max(Size.X, Size.Y) > 5.5f || Size.Z > 3.2f)) continue;
-				Near = Both;
-			}
-			// Königin und Brut liegen oft weiter vorn als die Wand der Kammer: mit ins Bild, solange es dadurch nicht zu weit wird
-			for (const AntSim::int3& Cell : S.Window->Young)
-			{
-				const FVector At = SimSpace::ToUE(g.Center(Cell));
-				const FBox Both = Near + FBox(At - FVector(0.4f), At + FVector(0.4f));
-				const FVector Size = Both.GetSize();
-				if (FMath::Max(Size.X, Size.Y) <= 5.5f && Size.Z <= 3.2f) Near = Both;
-			}
-			FillAim = Near.GetCenter();
-			// Auch wenn der Spieler ums Becken herumgeht: Dort liegen andere Kammern offen (in PC-Runde 25 steckte die Kamera danach im Hang)
-			if (Pawn && bNestLight && NestOpen > 0.f && (!bNestFramed || (FramedSide != S.Window->Side && CutSide == S.Window->Side)))
-			{
-				// So flach wie möglich, aber so steil, dass zwischen Kamera und Kammern keine Erde steht. Beim ersten Öffnen
-				// steht die Erde davor noch, dann bleibt es bei 36 Grad.
-				float Down = 36.f;
-				if (NestOpen >= 1.f)
-					for (; Down < 62.f; Down += 6.f)
-					{
-						const float A = FMath::DegreesToRadians(Down);
-						const FVector Ray = Out * FMath::Cos(A) + FVector(0.0, 0.0, FMath::Sin(A));
-						int32 Shut = 0;
-						for (int32 k = 0; k < 5; k++)
-						{
-							const FVector From = FillAim + FVector(-Out.Y, Out.X, 0.0) * ((k - 2) * 0.45f);
-							for (float D = 0.7f; D < 12.f; D += 0.12f)
-							{
-								const int3 c = g.WorldToCell(SimSpace::ToSim(From + Ray * D));
-								if (g.InBounds(c) && !NestCut.IsCut(c, g.size) && SoilSys.Cells[g.Index(c)] != AntSim::CellType::Air) { Shut++; break; }
-							}
-						}
-						if (Shut <= 1) break;
-					}
-				FramedSide = S.Window->Side;
-				bNestFramed = true;
-				Pawn->FrameNest(Near.TransformBy(GetActorTransform()), Down);
+				FBox Near(ForceInit);
+				Near += SimSpace::ToUE(View.lo);
+				Near += SimSpace::ToUE(View.hi);
+				FillAim = Near.GetCenter();
+				// Auch wenn der Spieler ums Becken herumgeht. Wo Bach oder Pflanze davor stehen, rückt die Kamera seitlich an ihnen
+				// vorbei: Von rechts war sonst nur eine dunkle Wand zu sehen (PC-Runden 25 und 26)
+				if (Pawn && bNestLight && NestOpen > 0.f && !Pawn->IsTurning() && (!bNestFramed || Pawn->WantsNest() || (FramedSide != S.Window->For && CutSide == S.Window->For)))
+				{
+					FramedSide = S.Window->For;
+					bNestFramed = true;
+					Pawn->FrameNest(Near.TransformBy(GetActorTransform()), View.down, S.Window->For, View.turn);
+				}
 			}
 		}
 	}

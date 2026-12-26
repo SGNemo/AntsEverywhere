@@ -384,6 +384,86 @@ namespace AntSim
         }
     }
 
+    NestView NestWindow::Look(const GridInfo& g, const NativeArray<byte>& cells, int from) const
+    {
+        NestView v;
+        if (Rooms.empty()) return v;
+        const auto at = [&](float u, float y, float d)
+        {
+            const float X = (float)g.size.x, Z = (float)g.size.z;
+            return g.origin + (Side == 0 ? float3(u, y, d) : Side == 1 ? float3(d, y, u) : Side == 2 ? float3(u, y, Z - d) : float3(X - d, y, u)) * g.cell;
+        };
+        // Kammern, die wichtigste (Königin) zuerst: an sie heran und mit so vielen Nachbarn, dass jede Ameise noch gut zu sehen ist
+        const auto add = [&](float3 lo, float3 hi, bool must)
+        {
+            if (v.any) { lo = math::min(lo, v.lo); hi = math::max(hi, v.hi); }
+            if (!must && (std::max(hi.x - lo.x, hi.z - lo.z) > 5.5f || hi.y - lo.y > 3.2f)) return false;
+            v.lo = lo; v.hi = hi; v.any = true;
+            return true;
+        };
+        std::vector<Room> in;
+        for (const Room& r : Rooms)
+        {
+            const float3 a = at((float)r.u0, (float)r.y0, r.depth - 6.0f), b = at((float)r.u1 + 1, (float)r.y1 + 1, r.depth + 6.0f);
+            if (add(math::min(a, b), math::max(a, b), !v.any)) in.push_back(r);
+        }
+        for (const int3& c : Young) { const float3 p = g.Center(c); add(p - 0.4f, p + 0.4f, false); }
+
+        // So flach wie möglich, aber so steil, dass zwischen Kamera und Kammern keine Erde steht
+        CutInfo cut; Apply(cut);
+        const auto shut = [&](float3 p)
+        {
+            const int3 c = g.WorldToCell(p);
+            return g.InBounds(c) && cells[g.Index(c)] != CellType::Air && !cut.IsCut(c, g.size);
+        };
+        std::vector<float3> eyes;
+        for (size_t k = 0; k < in.size(); k++)
+            for (int i = 0; i < (k == 0 ? 9 : 4); i++)   // die erste Kammer zählt mehr
+            {
+                const Room& r = in[k];
+                float3 p = at(r.u0 + (r.u1 + 1 - r.u0) * (0.15f + 0.7f * (float)i / (k == 0 ? 8 : 3)), (float)r.y0 + 1.5f, r.depth - 2.0f);
+                for (int h = 0; h < 8 && shut(p); h++) p.y += g.cell;
+                eyes.push_back(p);
+            }
+        const float3 out = from == 0 ? float3(0, 0, -1) : from == 1 ? float3(-1, 0, 0) : from == 2 ? float3(0, 0, 1) : float3(1, 0, 0);
+        // Seite 0 > 1 > 2 > 3 herum: -z, -x, +z, +x
+        const float3 next = from == 0 ? float3(-1, 0, 0) : from == 1 ? float3(0, 0, 1) : from == 2 ? float3(1, 0, 0) : float3(0, 0, -1);
+        float best = -1.0f;
+        for (const float turn : { 0.0f, 20.0f, -20.0f, 40.0f, -40.0f, 55.0f, -55.0f })
+            for (float down = 36.0f; down <= 66.0f; down += 6.0f)
+            {
+                const float a = down * 0.0174533f, q = turn * 0.0174533f;
+                const float3 ray = (out * std::cos(q) + next * std::sin(q)) * std::cos(a) + float3(0, std::sin(a), 0);
+                int free = 0;
+                for (const float3& p : eyes)
+                {
+                    bool open = true;
+                    for (float t = 0.15f; t < 14.0f && open; t += 0.08f) open = !shut(p + ray * t);
+                    free += open;
+                }
+                const float seen = (float)free / (float)eyes.size(), score = seen - 0.004f * (down - 36.0f) - 0.003f * std::abs(turn);
+                if (score > best) { best = score; v.down = down; v.turn = turn; v.seen = seen; }
+            }
+        return v;
+    }
+
+    int NestWindow::BestSide(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, const NativeArray<ushort>& distOut,
+                             int from, const int3* heart, const std::vector<char>* keep, const std::vector<int3>* brood, NestView& view)
+    {
+        int side = from; float best = -1.0f;
+        for (int k = 0; k < 4; k++)
+        {
+            const int s = (from + k) % 4;
+            NestWindow w;
+            w.Build(g, cells, initialHeight, distOut, s, 1.3f, 1.0f, nullptr, heart, keep, brood);
+            const NestView v = w.Look(g, cells, from);
+            const float score = v.any ? v.seen - 0.004f * (v.down - 36.0f) - 0.003f * std::abs(v.turn) + (k == 0 ? 0.2f : 0.0f) : -0.5f;
+            if (score > best) { best = score; side = s; view = v; }
+            if (k == 0 && v.any && v.seen > 0.7f && v.down < 62.0f) break;
+        }
+        return side;
+    }
+
     std::vector<char> NestKeep(const Habitat& h, const GridInfo& g)
     {
         std::vector<char> keep((size_t)g.size.x * (size_t)g.size.z, 0);

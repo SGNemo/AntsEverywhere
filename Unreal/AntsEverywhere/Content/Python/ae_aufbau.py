@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 125  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 126  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -556,11 +556,14 @@ float loose = saturate(W.y);
 // In der Grube dunkelt nur die feuchte Haut der Räume: Die Erdwand daneben kennt keine Feuchte, sonst stünde dort ein grauer Fleck
 float wet = lerp(smoothstep(0.1, 0.9, moist), smoothstep(0.45, 0.8, moist), gm);
 albedo *= lerp(1.0, WetDarken, wet);
+// Kammern und Gänge in der Grube: dunkler, satter Lehm. Ohne Decke darüber sahen sie aus wie helle Steine (PC-Runde 26)
+albedo *= lerp(float3(1.0, 1.0, 1.0), float3(0.65, 0.62, 0.575), gm * smoothstep(0.50, 0.70, moist));
 albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.10);
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
 float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
-float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet * (1.0 - 0.8 * gm) + 0.45 * quarz * (1.0 - 0.7 * gm));
+// Unter der Erde kaum Glanz: Nasse Kanten spiegelten dort den Himmel und standen als grauweiße Streifen im Gang (PC-Runde 26)
+float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet * (1.0 - 0.8 * gm) * lerp(1.0, 0.15, smoothstep(0.3, 1.2, Oben - P.z)) + 0.45 * quarz * (1.0 - 0.7 * gm));
 
 NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
