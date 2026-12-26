@@ -1572,6 +1572,9 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->RideAnt = RideAnt;
 	Creatures->RideBack = RideBack;
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
+	Creatures->PhotoAnt = PhotoAnt;
+	Creatures->PhotoLook = PhotoLook;
+	Creatures->PhotoClear = PhotoClear;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
 	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft
@@ -1623,8 +1626,93 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	return true;
 }
 
+bool AAntTerrarium::TakePhoto(int32 Kind, float Cm, bool bSame)
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	AAntCameraPawn* C = PC ? Cast<AAntCameraPawn>(PC->GetPawn()) : nullptr;
+	StopRide();
+	WaitForSim();
+	if (!C || !Sim || !Sim->bInitialized) return false;
+	const auto& Ants = Sim->World.Ants.Ants;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	const AntSim::SoilSystem& Soil = Sim->World.Soil;
+	const AntSim::GridInfo g = Soil.Grid;
+	const int32 Count = FMath::Min(Ants.Length(), Bodies.Length());
+	const FTransform& T = GetActorTransform();
+	const auto Solid = [&](const float3& At) {
+		const int3 c = g.WorldToCell(At);
+		return g.InBounds(c) && Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+	};
+	// Steine und Pflanzen der Deko als Kästen: Sie stehen nicht in den Zellen, die Kamera steckte in PC-Runde 24 im Fels
+	struct FThing { FTransform At; FBox Box; bool bRock; };
+	TArray<FThing> Things;
+	if (Kind < 2)
+	{
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(this);
+		for (const UInstancedStaticMeshComponent* Many : Parts)
+		{
+			const FString Name = Many->GetName();
+			if (!Name.StartsWith(TEXT("Deko_SM_")) || !Many->IsVisible() || !Many->GetStaticMesh()) continue;
+			const FBox Box = Many->GetStaticMesh()->GetBoundingBox();
+			const bool bRock = Name.Contains(TEXT("Fels")) || Name.Contains(TEXT("Stamm")) || Name.Contains(TEXT("Ast"));
+			for (int32 i = 0; i < Many->GetInstanceCount(); i++)
+			{
+				FTransform At;
+				if (Many->GetInstanceTransform(i, At, true) && Box.GetSize().GetMax() * At.GetMaximumAxisScale() > 0.4f) Things.Add({ At, Box, bRock });
+			}
+		}
+	}
+	const auto Cover = [&](const float3& Eye, const float3& At) {
+		const FVector A = T.TransformPosition(SimSpace::ToUE(Eye)), B = T.TransformPosition(SimSpace::ToUE(At));
+		float Sum = 0.f;
+		for (const FThing& Th : Things)
+		{
+			const FVector P = Th.At.InverseTransformPosition(A), Q = Th.At.InverseTransformPosition(B);
+			if (!FMath::LineBoxIntersection(Th.Box, P, Q, Q - P)) continue;
+			Sum += Th.bRock ? 1.5f : 0.4f;
+			if (Sum > 4.f) break;
+		}
+		return Sum;
+	};
+	int32 Pick = -1;
+	if (Kind >= 2)
+	{
+		for (int32 i = 0; i < Count && Pick < 0; i++)
+			if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) Pick = i;
+	}
+	else if (bSame && LastPhotoAnt >= 0 && LastPhotoAnt < Count && Ants[LastPhotoAnt].state != AntSim::AntState::Unborn) Pick = LastPhotoAnt;
+	else
+	{
+		const auto Outside = [&](int i) {
+			const int3 c = g.WorldToCell(Bodies[i].thorax);
+			return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen && Bodies[i].up.y > 0.8f
+				&& g.InBounds(c) && c.y > Soil.HeightMap[c.x + g.size.x * c.z];
+		};
+		// Platz über ihr: Unter Gras und Laub steht jede Kamera schlecht
+		const auto Cost = [&](int i) { return 0.5f * Cover(Bodies[i].thorax + float3(0.5f, 1.2f, 0.f), Bodies[i].thorax) + 0.5f * Cover(Bodies[i].thorax + float3(-0.5f, 1.2f, 0.f), Bodies[i].thorax); };
+		Pick = AntCam::PickModel(Bodies, Count, Outside, Cost);
+	}
+	if (Pick < 0) return false;
+	AntCam::Motif M = AntCam::PhotoOf(Bodies[Pick], Kind);
+	if (Cm > 0.f) M.dist = Cm;
+	const AntCam::Shot Shot = AntCam::FindShot(Bodies[Pick], M, Solid, Cover);
+	bPaused = true;
+	bXRay = false;
+	CutBeforeRide = CutDepth;
+	CutDepth = 0;
+	PhotoAnt = LastPhotoAnt = Pick;
+	PhotoClear = M.clear;
+	PhotoLook = SimSpace::ToUE(Shot.at);
+	C->SetMode(EAntCamMode::Fly);
+	C->LookFrom(T.TransformPosition(SimSpace::ToUE(Shot.eye)), T.TransformPosition(PhotoLook), Shot.fov);
+	UE_LOG(LogTemp, Display, TEXT("Foto %d: Ameise %d, Abstand %.2f cm, Bildwinkel %.0f, Güte %.2f%s"), Kind, Pick, Shot.reach, Shot.fov, Shot.score,
+		Shot.score < 0.8f ? TEXT(" (schlecht zu sehen, etwas laufen lassen und noch einmal)") : TEXT(""));
+	return true;
+}
+
 void AAntTerrarium::StopRide()
 {
+	if (PhotoAnt >= 0) { PhotoAnt = -1; CutDepth = CutBeforeRide; }
 	if (RideAnt < 0) return;
 	RideAnt = -1;
 	CutDepth = CutBeforeRide;

@@ -410,6 +410,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 			}
 		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
+	if (PhotoAnt >= 0) AntVis::ClearSight(*Frame, CameraSim, PhotoAnt, SimSpace::ToSim(PhotoLook), PhotoClear);
 	if (bCloseCamera)
 		AntVis::ClearView(*Frame, CameraSim, RideAnt, RideBack, RideAnt >= 0 && RideAnt < World.Motion.Bodies.Length() ? World.Motion.Bodies[RideAnt].head : CameraSim);
 

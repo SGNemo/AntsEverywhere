@@ -65,6 +65,8 @@ public:
 	void SetMode(EAntCamMode M);
 	/// Freier Flug: Blick in Grad, Tempo in cm/s (Mausrad).
 	float FlyYaw = 0.f, FlyPitch = 0.f, FlySpeed = 2.5f;
+	/// Freier Flug: hierher, Blick auf At, Bildwinkel waagrecht in Grad (Prüfbilder).
+	void LookFrom(const FVector& Eye, const FVector& At, float Fov);
 	/// Lage beim Mitlaufen (vom Terrarium je Bild gesetzt), Back = Abstand hinter der Ameise (cm).
 	void ShowRide(const FVector& Pos, const FRotator& Rot, float Back);
 	/// Lämpchen an der Kamera, 0..1 (unter der Erde).

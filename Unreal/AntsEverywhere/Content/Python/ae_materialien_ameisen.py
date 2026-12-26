@@ -266,10 +266,21 @@ cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                          
 float3 aphid = lerp(float3(0.0060, 0.0060, 0.0062), float3(0.0105, 0.0102, 0.0095), D2);
 aphid = lerp(aphid, float3(0.120, 0.080, 0.036), VA);
 aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
-// Beutestück (Fruchtfliege): gelbbraune Brust, dunkle Binden, rote Augen; zerkaut/alt (D0) dunkler, grauer
-float3 prey = lerp(float3(0.27, 0.145, 0.060), float3(0.030, 0.019, 0.012), VR);
-prey = lerp(prey, float3(0.24, 0.018, 0.010), VG);
-prey = lerp(prey, float3(0.23, 0.135, 0.060), VA);
+// Beutestück (Fruchtfliege): Rücken dunkler braun, Bauch blass, fast schwarze Binden; zerkaut/alt (D0) dunkler, grauer
+float3 prey = lerp(float3(0.150, 0.092, 0.044), float3(0.062, 0.031, 0.013), smoothstep(-0.10, 0.12, LP.z));
+prey = lerp(prey, float3(0.016, 0.010, 0.007), VR);
+prey = lerp(prey, float3(0.090, 0.050, 0.022), VA);
+// Facettenauge: dunkles Ziegelrot aus vielen kleinen Linsen; wohin man genau hineinsieht, ist es fast schwarz
+{
+    float2 w = float2(LP.z, LP.x + LP.z * 0.12) * 118.0;
+    float reihe = floor(w.y / 0.866 + 0.5);
+    float2 z = float2(frac(w.x + frac(reihe * 0.5)) - 0.5, w.y - reihe * 0.866);
+    float weit = abs(ddx(w.x)) + abs(ddy(w.x)) + abs(ddx(w.y)) + abs(ddy(w.y));
+    float linse = lerp(1.0 - smoothstep(0.30, 0.52, length(z)), 0.62, saturate(weit * 0.9));
+    float3 auge = lerp(float3(0.014, 0.0025, 0.002), float3(0.050, 0.0075, 0.005), linse);
+    auge *= lerp(1.0, 0.22, smoothstep(0.86, 0.99, face));
+    prey = lerp(prey, auge, VG);
+}
 prey = lerp(prey, float3(0.030, 0.018, 0.010), VB);           // Borsten
 // Art (D1): 0 Fliege, 0,5 Mehlwurm (bernsteinfarben, glatt), 1 Grille (sandbraun, dunkel gezeichnet)
 float3 worm = lerp(lerp(float3(0.30, 0.125, 0.030), float3(0.075, 0.026, 0.009), VR), float3(0.28, 0.125, 0.036), VA);
@@ -308,7 +319,7 @@ float dichte = D3 < 1.5 ? 6.0 : (D3 < 2.5 ? 13.0 : (D3 < 3.5 ? 11.0 : (kaefer ? 
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
 float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0012 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0012 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 * (1.0 - 0.9 * VA) : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
 if (D3 < 1.5) col *= 1.0 + 0.22 * grainy * dotter;
 else if (D3 < 2.5)
@@ -336,9 +347,9 @@ else if (D3 < 3.5)
 if (D3 > 3.5 && D3 < 5.5)
 {
     float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
-    col *= 1.0 + much * grainy * (1.0 - VG);
+    col *= 1.0 + much * grainy * (1.0 - VG) * (1.0 - 0.8 * VA); // an den Gliedern wäre das Muster in die Länge gezogen wie Baumrinde
 }
-Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.50, 0.36, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
 if (kaefer)
 {
     col *= 1.0 + 0.16 * grainy * (1.0 - punkt);

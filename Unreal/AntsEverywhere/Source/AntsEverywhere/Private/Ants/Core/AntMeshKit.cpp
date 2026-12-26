@@ -713,21 +713,24 @@ namespace AntVis
     /// Fruchtfliege (Drosophila melanogaster) in Länge 1: Ursprung in der Brust, die Füße stehen später bei y = −0,27.
     static void MK_FlyBodyShape(MeshData& md, int detail)
     {
-        const int rings = detail == 0 ? 20 : 8, segs = detail == 0 ? 20 : 8;
+        const int rings = detail == 0 ? 30 : 8, segs = detail == 0 ? 36 : 8;
         const float4 plain = MK_Mask(0, 0, 0, 0);
         // Brust: hoch gewölbt, vorne steiler; dahinter das Schildchen
         MK_Grid(md, rings, segs, [](float t, float a)
             {
                 float z = -1.0f + 2.0f * t, r = std::sqrt(m::max(0.0f, 1.0f - z * z));
-                float top = std::sin(a) > 0.0f ? 1.10f : 0.92f;
-                return float3(0.168f * r * std::cos(a), 0.01f + 0.170f * top * r * std::sin(a), 0.10f + 0.205f * z);
+                float top = 1.01f + 0.09f * std::sin(a);
+                // Quernaht hinter der Mitte und Kante zwischen Rücken und Seite: sonst ist die Brust ein glattes Ei
+                const float seam = 1.0f - 0.035f * std::exp(-std::pow((z + 0.12f) / 0.05f, 2.0f)) * m::saturate(1.4f - std::fabs(std::sin(a)))
+                    - 0.030f * std::exp(-std::pow((std::sin(a) - 0.18f) / 0.10f, 2.0f)) * (1.0f - z * z);
+                return float3(0.168f * r * seam * std::cos(a), 0.01f + 0.170f * top * r * seam * std::sin(a), 0.10f + 0.205f * z);
             },
             [](float, float a, float3 p) // vier feine dunkle Längsstreifen auf dem Rücken
             {
                 float st = std::fabs(std::fabs(p.x) - 0.045f) < 0.012f && std::sin(a) > 0.5f ? 0.35f : 0.0f;
                 return MK_Mask(st, 0, 0, 0);
             });
-        MK_Ellipsoid(md, float3(0.0f, 0.115f, -0.095f), float3(0.085f, 0.042f, 0.065f), rings / 2, segs / 2 + 4, plain);
+        MK_Ellipsoid(md, float3(0.0f, 0.115f, -0.095f), float3(0.085f, 0.042f, 0.065f), rings / 2, segs / 2 + 6, plain);
         // Hinterleib: eiförmig, hängt leicht, 5 Platten mit dunklem Hinterrand
         MK_Grid(md, detail == 0 ? 44 : 14, segs, [](float t, float a)
             {
@@ -746,7 +749,7 @@ namespace AntVis
         MK_Ellipsoid(md, float3(0.0f, 0.005f, 0.350f), float3(0.130f, 0.128f, 0.078f), rings / 2 + 4, segs, plain);
         for (int sd = -1; sd <= 1; sd += 2)
         {
-            MK_Ellipsoid(md, float3(0.108f * sd, 0.018f, 0.345f), float3(0.062f, 0.108f, 0.084f), detail == 0 ? 14 : 6, detail == 0 ? 16 : 6, MK_Mask(0, 1, 0, 0));
+            MK_Ellipsoid(md, float3(0.108f * sd, 0.018f, 0.345f), float3(0.062f, 0.108f, 0.084f), detail == 0 ? 20 : 6, detail == 0 ? 26 : 6, MK_Mask(0, 1, 0, 0));
             // Fühler: kurzes, rundes Endglied mit Fiederborste
             MK_Ellipsoid(md, float3(0.030f * sd, 0.000f, 0.432f), float3(0.019f, 0.036f, 0.018f), 6, 8, MK_Mask(0, 0, 0, 1));
             // Schwingkölbchen hinter dem Flügelgelenk
@@ -768,14 +771,14 @@ namespace AntVis
             MK_Hair(md, float3(0.050f * sd, 0.140f, -0.125f), float3(0.15f * sd, 0.55f, -1.0f), 0.16f, 0.0042f, 0.3f, float3(0, -1, 0));
             MK_Hair(md, float3(0.022f * sd, 0.140f, -0.150f), float3(-0.12f * sd, 0.45f, -1.0f), 0.15f, 0.0042f, 0.3f, float3(0, -1, 0));
         }
-        for (int k = 0; k < 90; k++)
+        for (int k = 0; k < 170; k++)
         {
             float a = MK_Pi * (0.08f + 0.84f * MK_Hash01(71, (uint32_t)k)), z = -0.85f + 1.6f * MK_Hash01(72, (uint32_t)k);
             float r = std::sqrt(1.0f - z * z);
             float3 n(0.168f * r * std::cos(a), 0.187f * r * std::sin(a), 0.205f * z);
             MK_Hair(md, float3(n.x, n.y + 0.01f, n.z + 0.10f), n + float3(0, 0, -0.22f), 0.026f, 0.0016f);
         }
-        for (int k = 0; k < 110; k++)
+        for (int k = 0; k < 190; k++)
         {
             float a = MK_Pi * (-0.1f + 1.2f * MK_Hash01(73, (uint32_t)k)), u = 0.1f + 0.84f * MK_Hash01(74, (uint32_t)k);
             float w = 0.166f * std::pow(m::max(0.0f, std::sin(MK_Pi * m::min(1.0f, 0.16f + 0.84f * std::pow(m::max(0.0f, u), 1.15f)))), 0.62f);

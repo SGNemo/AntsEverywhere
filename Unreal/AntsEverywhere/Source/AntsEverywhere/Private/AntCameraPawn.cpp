@@ -48,6 +48,16 @@ void AAntCameraPawn::SetMode(EAntCamMode M)
 	if (M == EAntCamMode::Orbit) SetHeadLamp(0.f);
 }
 
+void AAntCameraPawn::LookFrom(const FVector& Eye, const FVector& At, float Fov)
+{
+	const FRotator R = (At - Eye).Rotation();
+	FlyYaw = (float)R.Yaw;
+	FlyPitch = FMath::Clamp((float)R.Pitch, -89.f, 89.f);
+	Camera->SetFieldOfView(Fov);
+	SetActorLocationAndRotation(Eye, FRotator(FlyPitch, FlyYaw, 0.f));
+	CurFocus = 0.f;
+}
+
 void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Back)
 {
 	RideFocus = AntCam::RideFocusCm + Back;

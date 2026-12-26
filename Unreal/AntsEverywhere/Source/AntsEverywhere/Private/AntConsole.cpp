@@ -183,6 +183,18 @@ namespace
 			else if (What.StartsWith(TEXT("z"))) PC->RideAnt(false);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdPhoto(
+		TEXT("ant.foto"), TEXT("ant.foto ameise | fuesse | koenigin | hals [Abstand in cm] [gleiche]: Prüfbild, hält an und stellt die Kamera frei an das Tier. Zurück: ant.kamera normal, ant.pause"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			AAntPlayerController::LeaveIntro(W);
+			const FString What = Args.Num() > 0 ? Args[0] : FString(TEXT("ameise"));
+			const int32 Kind = What.StartsWith(TEXT("h")) ? 3 : What.StartsWith(TEXT("k")) ? 2 : What.StartsWith(TEXT("f")) ? 1 : 0;
+			if (!T->TakePhoto(Kind, Args.Num() > 1 ? FMath::Clamp(FCString::Atof(*Args[1]), 0.f, 40.f) : 0.f, Args.Num() > 0 && Args.Last().StartsWith(TEXT("g"))))
+				UE_LOG(LogAnt, Display, TEXT("Foto: gerade ist kein passendes Tier da"));
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPher(
 		TEXT("ant.pher"), TEXT("Duftspuren an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
