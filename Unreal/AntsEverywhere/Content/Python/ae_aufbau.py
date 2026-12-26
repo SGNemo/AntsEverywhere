@@ -407,9 +407,12 @@ grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), l
 // Nestöffnung in der Natur: Die Grube zeigt dieselbe Bodenaufnahme wie die Erdwand ringsum (M_Erdwand), Steine und Schichten
 // laufen darin weiter. Grube = Seite des Schnitts (-1 = zu), KanteA und KanteB = Oberkante der Erde an acht Stellen der Wand.
 // Ort in der Aufnahme: längs der Wand und unter der Kante, an Schrägen um die Tiefe versetzt, damit sich nichts zieht.
-float gm = 0.0;
+float gm = 0.0, gKorn2 = 1.0;
 float3 gFarbe = float3(0.0, 0.0, 0.0), hangW = float3(0.0, 0.0, 0.0);
 #if PIXELSHADER && !RAYHITGROUPSHADER
+float gNah = smoothstep(0.024, 0.010, min(length(ddx(P)), length(ddy(P))));
+// Wo der Blick die Fläche nur streift, drängen sich die Körner zu Strichen wie Fell: dort treten sie zurück
+float gStreif = smoothstep(0.10, 0.42, abs(dot(normalize(cross(ddx(P), ddy(P))), Blick)));
 BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 {
 	bool gQuer = Grube < 0.5 || (Grube > 1.5 && Grube < 2.5);
@@ -436,14 +439,49 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 		float3 rt = abs(rd.z) > 0.9 ? float3(1.0, 0.0, 0.0) : normalize(float3(rd.y, -rd.x, 0.0) * (rd.y < -0.01 ? -1.0 : 1.0)), rb = cross(rd, rt);
 		rb *= rb.z < -0.01 || (abs(rb.z) <= 0.01 && rb.y < 0.0) ? -1.0 : 1.0;
 		float2 gv = float2(dot(gp, rt), dot(gp, rb)) / float2(64.0, 48.0), gdx = float2(dot(gpx, rt), dot(gpx, rb)) / float2(64.0, 48.0), gdy = float2(dot(gpy, rt), dot(gpy, rb)) / float2(64.0, 48.0);
-		gFarbe += BTG(WandA, gv, gdx, gdy).rgb * ga;
+		// Aus der Nähe ist die Aufnahme sechsfach vergrößert und nur noch ein verwaschenes Tarnmuster (PC-Runde 25): Dort gibt sie
+		// bloß den Ton der Stelle vor (3 bis 6 mm weich), die Körner kommen aus dem Erdfoto für die Nahsicht
+		float3 gFern = BTG(WandA, gv, gdx, gdy).rgb;
+		BRANCH if (gNah > 0.01) gFern = lerp(gFern, BTG(WandA, gv, float2(0.55 / 64.0, 0.0), float2(0.0, 0.55 / 48.0)).rgb, gNah);
+		gFarbe += gFern * ga;
 		float2 gr = BTG(WandN, gv, gdx, gdy).xy * 2.0 - 1.0;   // Grün = Bild unten (beim Import gewendet)
 		float3 gh = rt * gr.x + rb * gr.y;
 		hangW += (gu * gh.x + gHin * gh.y + float3(0.0, 0.0, -gh.z)) * ga;
 	}
 	gFarbe /= max(gSumme, 1e-4); hangW /= max(gSumme, 1e-4);
-	nb = normalize(nb + 1.1 * gm * hangW);
-	gFarbe *= lerp(1.0, clamp(grainLum, 0.45, 1.7), 0.55 * (1.0 - fern)) * kFarbe;
+	nb = normalize(nb + lerp(1.1, 0.25, gNah) * gm * hangW);
+	float gHell = dot(gFarbe, LumW);
+	gFarbe *= lerp(1.0, clamp(lerp(0.13, gHell, 0.45) / max(gHell, 0.01), 0.5, 2.0), gNah);
+	float gKorn = lerp(1.0, clamp(grainLum, 0.45, 1.7), 0.55 * (1.0 - fern));
+	gFarbe *= lerp(float3(gKorn, gKorn, gKorn), lerp(float3(1.0, 1.0, 1.0), clamp(grainRel, 0.25, 2.2), 0.35 + 0.65 * gStreif), gNah) * kFarbe;
+	gFarbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.90, 0.94, 1.02), gNah);
+}
+float gKrume = gNah * gStreif * step(0.5, RandAn) * lerp(0.75, 1.0, gm);
+// Gebrochene Erde besteht aus Krümeln von 0,3 bis 2 mm: zwei Lagen, aus der Nähe gerechnet, mit Schattenfuge ringsum
+BRANCH if (gKrume > 0.01)
+{
+	for (int gl = 0; gl < 2; gl++)
+	{
+		float3 kq2 = P * (gl == 0 ? 5.5 : 14.0) + 77.0 + 0.30 * float3(sin(P.y * 7.1 + P.z * 2.3), sin(P.z * 6.7 + P.x * 3.1), sin(P.x * 7.9 + P.y * 2.9)) + 0.10 * (hang + kHang), ki2 = floor(kq2), kf2 = kq2 - ki2, zu = float3(0.0, 0.0, 0.0);
+		float best = 0.0, rand2 = 9.0, ton = 0.5;
+		for (int k3 = 0; k3 < 27; k3++)
+		{
+			float3 ko = float3(k3 % 3 - 1, (k3 / 3) % 3 - 1, k3 / 9 - 1), kh = frac((ki2 + ko) * float3(0.1031, 0.1030, 0.0973));
+			kh += dot(kh, kh.yxz + 33.33);
+			kh = frac((kh.xxy + kh.yxx) * kh.zyx);
+			float gross = frac(kh.x * 17.3 + kh.z * 5.1);
+			gross = 0.16 + 0.62 * gross * gross;
+			float3 kr = (ko + 0.1 + 0.8 * kh - kf2) * (0.70 + 0.65 * kh.zxy);
+			float kl = lerp(length(kr), 0.72 * (abs(kr.x + 0.4 * kr.y) + abs(kr.y - 0.4 * kr.z) + abs(kr.z + 0.4 * kr.x)), 0.25 + 0.6 * kh.x) / gross;
+			rand2 = min(rand2, kl);
+			if (1.0 - kl > best) { best = 1.0 - kl; zu = kr / gross; ton = kh.y; }
+		}
+		float da = smoothstep(0.0, 0.22, best);
+		float3 hin = -zu * da;
+		hin -= n * dot(hin, n);
+		nb = normalize(nb + (gl == 0 ? 0.75 : 0.60) * gKrume * hin);
+		gKorn2 *= lerp(1.0, lerp(lerp(0.45, 0.90, smoothstep(1.0, 1.7, rand2)), lerp(0.80, 1.18, ton), da), gKrume * (gl == 0 ? 0.8 : 0.7));
+	}
 }
 #endif
 float3 deep = lerp(float3(0.098, 0.076, 0.057), float3(0.140, 0.112, 0.086), blotch);
@@ -507,7 +545,7 @@ BRANCH if (steil > 0.0)
 	sKugel = normalize(n + 0.9 * sTief * sTief * (sKugel - n * dot(sKugel, n)));
 	nb = normalize(lerp(nb, sKugel, 0.75 * sDrin));
 }
-albedo = lerp(albedo, gFarbe * Hell, gm);
+albedo = lerp(albedo, gFarbe * Hell, gm) * gKorn2;
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7 * (1.0 - 0.7 * gm));
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
