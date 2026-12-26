@@ -77,6 +77,7 @@ namespace AntSim
         NativeArray<float4> info;
         NativeArray<ushort> distOut, distRest, distBrood, distPupa, distStray, distFree;
         NativeArray<byte> exitMark;
+        NativeArray<byte> wetZone;         // [ReadOnly] dort wird nicht gegraben (SoilWater)
         NativeArray<float> digPher;
         NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;

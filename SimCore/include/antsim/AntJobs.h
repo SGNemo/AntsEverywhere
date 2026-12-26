@@ -350,7 +350,6 @@ namespace AntSim
         int3 Bend(int3 dir, int turn, Random& rng, float down) const;
         bool Untouched(int3 q, int3 d, int length) const;
         void Scent(int3 at, int3 dir, float strength); // Grabduft den Aufstieg entlang; 0 = Baustelle fertig, Duft weg
-        bool FreshGround(int3 at, int3 dir) const; // ein Gang schräg nach oben käme an einer freien Stelle heraus
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).
         void MaybePlanChamber(int3 dug, Random& rng, bool atTip);
         void Execute();

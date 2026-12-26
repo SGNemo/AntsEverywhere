@@ -734,6 +734,8 @@ namespace AntSim
         if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= p.exitDemand || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
         int open = 0;
         bool deep = false; // ist am tiefsten Ende gerade ein Gang offen?
+        bool rising = false; // steigt gerade ein Gang zu einem neuen Eingang auf?
+        std::vector<int3> doors; // offene Eingänge, je einer im Umkreis von 8 mm
         std::vector<std::vector<int>> levels; // Nestzellen je 10 mm Tiefe
         for (int k = 0; k < count; k++)
         {
@@ -745,10 +747,38 @@ namespace AntSim
                 if (levels.size() <= l) levels.resize(l + 1);
                 levels[l].push_back(queueOut[k]);
             }
+            if (depth == 3)
+            {
+                bool known = false;
+                for (const int3& o : doors) known |= math::lengthsq(float2((q - o).xz())) < 64.0f;
+                if (!known) doors.push_back(q);
+            }
             for (int f = 0; f < 6; f++)
             {
                 const int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) : f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
-                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) { open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
+                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) {
+                    const int ri = grid.Index(r);
+                    if (cells[ri] == CellType::Air) { exitMark[ri] = (byte)(exitMark[ri] & 31); continue; } // längst offen
+                    if (AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y > 0) // ein begonnener Aufstieg riecht weiter, bis er offen ist
+                    {
+                        rising = true;
+                        int3 c = q;
+                        for (int back = 0; back < 24; back++) // eine Duftspur den Aufstieg hinunter bis ins Nest
+                        {
+                            const int ci = grid.Index(c);
+                            digPher[ci] = math::max(digPher[ci], 12.0f - 0.25f * (float)back);
+                            pherBlock[ci / PherBlock] = 1;
+                            int3 to = c;
+                            for (int g = 0; g < 27; g++)
+                            {
+                                const int3 o = c + int3(g % 3 - 1, g / 3 % 3 - 1, g / 9 - 1);
+                                if (grid.InBounds(o) && distOut[grid.Index(o)] < distOut[grid.Index(to)]) to = o;
+                            }
+                            if (math::all(to == c)) break;
+                            c = to;
+                        }
+                    }
+                    open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
             }
         }
         const int want = (int)math::ceil(1.0f + p.galleryOpen);
@@ -757,6 +787,31 @@ namespace AntSim
         float sum = 0.0f;
         for (size_t l = 0; l < levels.size(); l++) if (!levels[l].empty()) sum += math::exp(-(float)l * 10.0f / math::max(1.0f, p.galleryHigh));
         if (sum <= 0.0f) return;
+        // Weitere Eingänge kommen nach und nach dazu (Leckie 2025, 200 Tiere: 3 bis 4 nach einem Tag, 8 nach sieben): ein flacher Gang steigt schräg auf
+        const int entrances = (int)math::min(8.0f, 1.0f + p.galleryUp);
+        for (int t = 0; t < 60 && !rising && (int)doors.size() < entrances; t++)
+        {
+            const std::vector<int>& from = levels[(size_t)rng.NextInt(0, math::min((int)levels.size(), 1 + (int)(p.entranceDepth / 10.0f)))];
+            if (from.empty()) continue;
+            const int3 q = grid.Coord(from[(size_t)rng.NextInt(0, (int)from.size())]);
+            const int f = rng.NextInt(0, 4);
+            const int3 d = int3(f == 0 ? 1 : f == 1 ? -1 : 0, 1, f == 2 ? 1 : f == 3 ? -1 : 0), w = q + int3(d.x, 0, d.z);
+            if (!grid.InBounds(w) || cells[grid.Index(w)] != CellType::Soil || exitMark[grid.Index(w)] != 0 || !Passable(q)) continue;
+            int3 c = w;
+            bool fine = true;
+            while (fine && c.y < initialHeight[grid.Column(c)] - 1)
+            {
+                c = c + d;
+                fine = grid.InBounds(c) && grid.WallDist(c.x, c.z) >= 6 && cells[grid.Index(c)] == CellType::Soil && !SoilWater::InWetZone(grid, wetZone, c);
+            }
+            if (!fine || heightMap[grid.Column(c)] > initialHeight[grid.Column(c)] + 4) continue; // dort liegt etwas im Weg
+            for (const int3& o : doors) fine &= math::length(float2((c - o).xz())) >= p.entranceApart;
+            if (!fine) continue;
+            exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (7 << 5));
+            digPher[grid.Index(q)] = math::max(digPher[grid.Index(q)], 12.0f);
+            pherBlock[grid.Index(q) / PherBlock] = 1;
+            rising = true;
+        }
         for (int t = 0; t < 200 && (open < want || (!deep && deepen > 0.0f)); t++)
         {
             const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
@@ -779,6 +834,7 @@ namespace AntSim
             // Die erste Zelle braucht eine freie Fläche: schräg beginnt der Gang mit der Zelle dazwischen
             const int3 w = d.x != 0 ? q + int3(d.x, 0, 0) : q + int3(0, 0, d.z), n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : int3(d.x, 0, d.z));
             if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
+            if (!Passable(q)) continue; // hierher muss eine Ameise passen, sonst bliebe der Anfang liegen
             if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
             deep |= down;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));

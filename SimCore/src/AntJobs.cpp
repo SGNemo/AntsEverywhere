@@ -1425,15 +1425,12 @@ namespace AntSim
             if (dir.y > 0) // ein neuer Eingang geht bis an die Oberfläche, dabei windet er sich leicht
             {
                 rem = 7;
-                if (rng.NextFloat() < 0.2f)
+                if (rng.NextFloat() < 0.12f)
                 {
-                    const float c = 0.7071f, t = rng.NextFloat() < 0.5f ? c : -c;
-                    int3 to = int3((int)math::round(((float)dir.x * c - (float)dir.z * t) * 1.2f), 1, (int)math::round(((float)dir.x * t + (float)dir.z * c) * 1.2f));
-                    if (to.x != 0 || to.z != 0) dir = to;
+                    const int t = rng.NextFloat() < 0.5f ? 1 : -1;
+                    dir = int3(-dir.z * t, 1, dir.x * t); // schräg über Eck bliebe der Aufstieg zu eng zum Hineinkommen
                 }
             }
-            else if (rem <= 1 && p.galleryUp > 0.0f && digDemand > p.exitDemand && (float)(initialHeight[grid.Column(at)] - at.y) <= p.entranceDepth &&
-                     rng.NextFloat() < p.galleryUp && FreshGround(at, int3(dir.x, 1, dir.z))) { dir = int3(dir.x, 1, dir.z); rem = 7; }
             if (rem <= 1) // Marken ohne Rest sind nur der Querschnitt
             {
                 if (digDemand <= p.exitDemand || rng.NextFloat() >= p.galleryGo) { MaybePlanChamber(at, rng, true); return got; } // hier endet der Gang, oft in einer Kammer
@@ -1502,31 +1499,6 @@ namespace AntSim
             const int w = k < 4 ? 1 : 3;
             for (int o = 0; o < 5; o++)
                 if (soil.IsAir(c + (o == 0 ? int3(0, 0, 0) : o == 1 ? int3(0, w, 0) : o == 2 ? int3(0, -w, 0) : o == 3 ? int3(-d.z * w, 0, d.x * w) : int3(d.z * w, 0, -d.x * w)))) return false;
-        }
-        return true;
-    }
-
-    bool AntApplyJob::FreshGround(int3 at, int3 dir) const
-    {
-        int3 q = at;
-        for (int k = 0; k < 60; k++)
-        {
-            q = q + dir;
-            if (!grid.InBounds(q) || grid.WallDist(q.x, q.z) < 6) return false;
-            if (q.y >= initialHeight[grid.Column(q)] - 1) break;
-            const byte t = soil.cells[grid.Index(q)];
-            if (k > 2 && t != CellType::Soil) return false;
-        }
-        const int r = (int)p.entranceApart;
-        for (int dz = -r; dz <= r; dz++)
-        for (int dx = -r; dx <= r; dx++)
-        {
-            if (dx * dx + dz * dz > r * r) continue;
-            const int3 o = int3(q.x + dx, 0, q.z + dz);
-            if (!grid.InBounds(o)) return false;
-            const int H = initialHeight[grid.Column(o)];
-            if (H < 5 || soil.IsAir(int3(o.x, H - 3, o.z)) || SoilWater::InWetZone(grid, wetZone, int3(o.x, H - 1, o.z))) return false; // dort ist schon ein Eingang, oder es ist nass
-            if (dx * dx + dz * dz <= 9 && (soil.cells[grid.Index(int3(o.x, H - 1, o.z))] != CellType::Soil || (H + 1 < grid.size.y && !soil.IsAir(int3(o.x, H + 1, o.z))))) return false; // etwas steht darauf
         }
         return true;
     }
