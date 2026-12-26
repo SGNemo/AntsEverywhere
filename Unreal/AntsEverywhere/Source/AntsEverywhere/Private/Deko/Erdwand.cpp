@@ -223,10 +223,15 @@ namespace Deko
 				const float ton = z.Next(), anfang = halb;
 				for (int n = 0; n < 400 && gang < lang; n++)
 				{
-					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = 1.25f * r + 0.005f;
+					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f);
+					if (r < 0.0075f) return;                                     // feiner als ein Haar: sieht niemand
+					float schritt = (r > 0.05f ? 1.35f : 1.8f) * r + 0.010f;
 					drall = 0.86f * drall + 0.30f * (z.Next() - 0.5f);
 					richtung += drall * (0.25f + schritt);                        // 0 = senkrecht nach unten
 					richtung -= 0.06f * schritt * richtung;
+					// An steilen Flanken kürzer treten, sonst ziehen sich die Glieder auseinander und die Wurzel sieht aus wie eine Kordel
+					const float vx = Vor(BildOrt(seite, x), t), steil = std::fabs(Vor(BildOrt(seite, x + std::sin(richtung) * schritt), t + std::cos(richtung) * schritt) - vx) / schritt;
+					schritt /= m::clamp(std::sqrt(1.0f + steil * steil) / 1.15f, 1.0f, 2.5f);
 					const float x2 = x + std::sin(richtung) * schritt, t2 = t + std::cos(richtung) * schritt;
 					if (x2 < x0 + 0.1f || x2 > x1 - 0.1f || t2 < 0.35f) return;
 					const size_t i = Suche(x);
@@ -238,7 +243,9 @@ namespace Deko
 					yaw += 0.35f * (z.Next() - 0.5f);         // Glieder fast gleich gedreht: die Fasern laufen durch
 					const float2 aus = sp[i].aus, quer = m::normalize(sp[i + 1].p - sp[i].p);
 					const float dv = m::clamp(v2 - v, -2.0f * schritt, 2.0f * schritt);
-					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2, quer.y * (x2 - x) + aus.y * dv));
+					// Die Tiefe zählt ab der Oberkante: Steigt der Boden, steigt die Wurzel mit, sonst stehen die Glieder schräg zum Weg wie eine Kordel
+					const float hebt = (sp[i + 1].oben - sp[i].oben) / m::max(sp[i + 1].x - sp[i].x, 1e-4f) * (x2 - x);
+					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2 + hebt, quer.y * (x2 - x) + aus.y * dv));
 					if (stufe > 0 && z.Next() < 0.32f * schritt * (stufe > 1 ? 1.6f : 1.0f) / 0.3f)
 						selbst(selbst, z, x, t, richtung + (z.Next() < 0.5f ? -1.0f : 1.0f) * (0.5f + 0.6f * z.Next()), r * (0.35f + 0.25f * z.Next()), (lang - gang) * (0.25f + 0.4f * z.Next()), stufe - 1);
 					x = x2; t = t2; gang += schritt;
