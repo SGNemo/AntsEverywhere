@@ -110,9 +110,16 @@ def tri(m, name, tile, off=(0, 0, 0), maske=True):
     return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0] if maske else None)
 
 
+def stueckzahl(m):
+    """Zufallszahl des Stücks (Inst.tint) aus der Objektfarbe, wie PerInstanceRandom im Spiel."""
+    x = m.n("ShaderNodeSeparateColor")
+    m.link(m.n("ShaderNodeObjectInfo").outputs["Color"], x.inputs[0])
+    return x.outputs[0]
+
+
 def stein_mat(key, fest=False):
     m = Mat("D_" + key)
-    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]        # Einzelstücke (fest=True) wie im Spiel: mittlere Farbe
+    tint = stueckzahl(m)        # Einzelstücke (fest=True) wie im Spiel: mittlere Farbe
     ramp = m.n("ShaderNodeValToRGB")
     if fest:
         ramp.inputs[0].default_value = 0.5
@@ -219,6 +226,28 @@ def scan_mat(key):
     m.link(foto, bw.inputs[0])
     c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], foto), ton)
     fein = rausch(24, 2)
+    if key != "stamm":                                 # Mineralkorn und Krustenflechten
+        c = m.mix("MIX", m.math("MULTIPLY", stufe(rausch(95, 0), 0.60, 0.76), 0.55), c, m.mix("MULTIPLY", 1.0, c, (1.9, 1.9, 1.9)))
+        c = m.mix("MIX", m.math("MULTIPLY", stufe(rausch(80, 0), 0.60, 0.76), 0.50), c, (0.01, 0.01, 0.01))
+        warp, v = m.n("ShaderNodeVectorMath", operation="ADD"), m.n("ShaderNodeTexVoronoi")
+        wn = m.n("ShaderNodeTexNoise")
+        m.link(ort.outputs["Position"], wn.inputs[0])
+        wn.inputs[2].default_value, wn.inputs[3].default_value = 9.0, 2
+        ws = m.n("ShaderNodeVectorMath", operation="SCALE")
+        m.link(wn.outputs[1], ws.inputs[0])
+        ws.inputs["Scale"].default_value = 0.16
+        m.link(ort.outputs["Position"], warp.inputs[0])
+        m.link(ws.outputs[0], warp.inputs[1])
+        m.link(warp.outputs[0], v.inputs["Vector"])
+        v.inputs["Scale"].default_value = 0.8
+        vz = m.n("ShaderNodeSeparateColor")
+        m.link(v.outputs["Color"], vz.inputs[0])
+        rel = m.math("DIVIDE", v.outputs["Distance"], m.math("ADD", m.math("MULTIPLY", m.math("POWER", vz.outputs[1], 2.0), 0.30), 0.12))
+        fl = m.math("MULTIPLY", m.math("LESS_THAN", rel, 1.0), m.math("GREATER_THAN", vz.outputs[0], 0.62))
+        fl = m.math("MULTIPLY", m.math("MULTIPLY", fl, stufe(rausch(13, 1), 0.30, 0.50)), m.math("MULTIPLY", ecke.outputs[1], 0.85))
+        lf = m.mix("MIX", m.math("GREATER_THAN", vz.outputs[2], 0.65), (0.235, 0.240, 0.205), m.mix("MIX", m.math("GREATER_THAN", vz.outputs[2], 0.85), (0.190, 0.185, 0.110), (0.330, 0.200, 0.060)))
+        hl = m.math("ADD", m.math("ADD", m.math("MULTIPLY", stufe(rel, 0.62, 0.95), 0.4), m.math("MULTIPLY", fein, 0.5)), 0.45)
+        c = m.mix("MIX", fl, c, m.mix("MULTIPLY", 1.0, lf, m.mix("MIX", 1.0, hl, hl)))
     gruen = stufe(m.math("ADD", m.math("MULTIPLY", rausch(1.3, 2), 0.72), m.math("MULTIPLY", fein, 0.28)), 0.44, 0.60)
     gruen = m.math("MULTIPLY", m.math("MULTIPLY", gruen, stufe(nor.outputs[2], 0.15, 0.65)), m.math("MULTIPLY", ecke.outputs[1], moos * 0.85))
     c = m.mix("MIX", gruen, c, m.mix("MIX", fein, (0.020, 0.031, 0.008), (0.077, 0.095, 0.023)))
@@ -298,7 +327,7 @@ def biotop_mat(key):
             col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[2], (0.36, 0.38, 0.33), (1.0, 1.0, 1.0)))
             m.link(m.math("ADD", m.math("MULTIPLY", ecke.outputs[2], 0.50), 0.25), m.b.inputs["Roughness"])
     else:
-        col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
+        col = natur(m, key, col, stueckzahl(m))
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
         if key in LAUBNETZ:
             col = laubnetz(m, key, col, nm)
@@ -357,7 +386,7 @@ def deko_mat(key):
     m.link(m.tex(p + "maske.jpg", True).outputs[0], mask.inputs[0])
     nm = m.n("ShaderNodeNormalMap")
     m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
-    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    tint = stueckzahl(m)
     leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
     col = natur(m, key, col, tint)
     if key == "moos":
@@ -478,8 +507,9 @@ def simple(name, col, rough, **kw):
     return m.m
 
 
-def add(me, mw, mat):
+def add(me, mw, mat, ton=0.5):
     o = bpy.data.objects.new(me.name, me)
+    o.color = (ton, ton, ton, 1)
     o.matrix_world = mw
     sc.collection.objects.link(o)
     if mat:
@@ -532,7 +562,7 @@ def korn_mat():
             e.color = (*c, 1)
     licht = m.n("ShaderNodeSeparateColor")
     m.link(m.n("ShaderNodeAttribute", attribute_name="Licht").outputs[0], licht.inputs[0])
-    stueck = m.math("FRACT", m.math("ADD", uv.outputs[1], m.math("MULTIPLY", m.n("ShaderNodeObjectInfo").outputs["Random"], 0.61)), 0.0)
+    stueck = m.math("FRACT", m.math("ADD", uv.outputs[1], m.math("MULTIPLY", stueckzahl(m), 0.61)), 0.0)
     hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", stueck, 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], hell), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
@@ -554,7 +584,7 @@ def polster_mat():
     m.link(vc.outputs[0], sp.inputs[0])
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
-    zufall = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    zufall = stueckzahl(m)
     nz = m.n("ShaderNodeTexNoise")
     m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
     nz.inputs[2].default_value, nz.inputs[3].default_value = 0.7, 1.5
@@ -581,7 +611,9 @@ def polster_mat():
 
 
 def pressed(me, mw):
-    """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*)."""
+    """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*). Draußen steht keine Scheibe."""
+    if "--draussen" in sys.argv:
+        return me, mw
     c = np.c_[coords(me), np.ones(len(me.vertices))] @ np.array(mw).T
     q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.02
 
@@ -623,7 +655,7 @@ for q in S["inst"]:
             me.materials.append(None)
         me.materials[1] = mats[key]
         key = HOLZ[key]
-    add(me, mw, mats[key])
+    add(me, mw, mats[key], q[9])
 
 # ---- Schalen, Teller, Läusepflanze
 it = S["items"]

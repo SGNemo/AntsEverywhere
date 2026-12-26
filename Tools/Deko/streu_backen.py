@@ -34,17 +34,23 @@ def sichern(name, farbe, normal, maske):
 LAUBBRAUN = np.array([1.36, 0.93, 0.50], np.float32)       # trockenes Buchenlaub, Helligkeit 1
 
 
-def farbton(c, satt, hell, braun):
+def farbton(c, satt, hell, braun, ton=LAUBBRAUN):
     """Linear: Sättigung satt, dann zum Anteil braun auf die Farbe von trockenem Laub (die Scans sind rötlich oder goldgelb)."""
     l = c ** 2.2
     g = (l @ np.array([0.30, 0.59, 0.11], np.float32))[..., None]
     x = g + (l - g) * satt
-    return np.clip((x * (1 - braun) + g * LAUBBRAUN * braun) * hell, 0, 1) ** (1 / 2.2)
+    return np.clip((x * (1 - braun) + g * np.asarray(ton, np.float32) * braun) * hell, 0, 1) ** (1 / 2.2)
 
 
 # ------------------------------------------------------------------ einzelne Blätter
 BLAETTER = [305, 1355, 1142, 1133, 1316, 36, 696, 1431, 623, 508, 714, 265, 1003, 899, 1297, 737]      # Nummern der Blätter im Scan
 ZELLE = 512
+OCKER, ROT, GRAU, DUNKEL = (1.42, 0.93, 0.40), (1.55, 0.86, 0.48), (1.22, 0.96, 0.66), (1.30, 0.94, 0.62)
+# je Blatt: Sättigung, Anteil Farbton, Helligkeit, Farbton
+ALTER = [(0.6, 0.80, 0.62, OCKER), (0.5, 0.80, 0.70, ROT), (0.5, 0.88, 0.30, DUNKEL), (0.4, 0.85, 0.66, GRAU),
+         (0.7, 0.62, 0.72, OCKER), (0.5, 0.85, 0.42, ROT), (0.5, 0.85, 0.52, LAUBBRAUN), (0.4, 0.90, 0.24, DUNKEL),
+         (0.7, 0.66, 0.60, OCKER), (0.4, 0.88, 0.50, GRAU), (0.6, 0.82, 0.55, ROT), (0.5, 0.88, 0.34, DUNKEL),
+         (0.6, 0.78, 0.80, LAUBBRAUN), (0.5, 0.85, 0.40, ROT), (0.4, 0.88, 0.60, GRAU), (0.6, 0.80, 0.50, OCKER)]
 
 
 def falllaub():
@@ -68,14 +74,25 @@ def falllaub():
         cz, nz, az, hz = gross(c[s][nah[0], nah[1]]), gross(n[s][nah[0], nah[1]]), gross(a), gross(nd.gaussian_filter(d[s][nah[0], nah[1]], 4))
         h, w = az.shape
         y, x = ZELLE * (k // 4) + (ZELLE - h) // 2, ZELLE * (k % 4) + (ZELLE - w) // 2
-        # trocken und verschieden alt: braun, grau verwittert, dunkel vermodert, wenige noch golden
-        satt, ton, hell = [(0.6, 0.80, 0.55), (0.5, 0.75, 0.85), (0.6, 0.85, 0.38), (0.7, 0.78, 0.62)][k % 4]
-        if k in (4, 8):
-            satt, ton, hell = 0.70, 0.60, 0.65
+        # verschieden alt: ocker, rotbraun, grau verwittert, fast schwarz vermodert
+        satt, ton, hell, braun = ALTER[k]
+        # Adern des Fotos deutlicher, dazu Stockflecken: Laub ist nie gleichmäßig wie Leder
+        scharf = lambda v, weite: v - np.stack([nd.gaussian_filter(v[..., q], weite) for q in range(3)], -1)
+        cz = np.clip(cz + 0.22 * scharf(cz, 9) + 0.10 * scharf(cz, 3), 0.01, 1)
+        nz = np.concatenate([np.clip(0.5 + (nz[..., :2] - 0.5) * 1.7, 0, 1), nz[..., 2:]], -1)
+        frng = np.random.default_rng(300 + k)
+        wolke = lambda weite: (lambda v: (v - v.mean()) / v.std())(nd.gaussian_filter(frng.standard_normal(az.shape), weite))
+        faul = np.clip(0.9 * (0.6 * wolke(34) + 0.5 * wolke(9)) - (0.1 if k % 3 else 0.7), 0, 1)
+        punkte = np.clip(2.2 * wolke(3.2) - 4.6, 0, 1)
+        cz = cz * (1 - 0.30 * faul - 0.35 * punkte)[..., None]
+        if k % 5 in (1, 3):                                    # Fraß und Löcher
+            loch = np.clip(1.4 * wolke(13) + 0.5 * wolke(5) - 2.55, 0, 1)
+            az = az * (1 - np.clip(loch * 6, 0, 1))
+            cz = cz * (1 - 0.5 * np.clip(nd.gaussian_filter(np.clip(loch * 6, 0, 1), 5) * 2, 0, 1))[..., None]
         # Bilddreieck: Zelle ganz füllen (Rand in Blattfarbe), dann ausschneiden
         z = (slice(ZELLE * (k // 4), ZELLE * (k // 4 + 1)), slice(ZELLE * (k % 4), ZELLE * (k % 4 + 1)))
-        farbe[z] = farbton(cz[innen_mitte(az)][None].mean(1), satt, hell, ton)
-        farbe[y:y + h, x:x + w] = farbton(cz, satt, hell, ton)
+        farbe[z] = farbton(cz[innen_mitte(az)][None].mean(1), satt, hell, ton, braun)
+        farbe[y:y + h, x:x + w] = farbton(cz, satt, hell, ton, braun)
         normal[y:y + h, x:x + w] = nz
         alpha[y:y + h, x:x + w] = az
         hoehe[y:y + h, x:x + w] = hz - np.median(hz[az > 0.5])
@@ -158,6 +175,27 @@ STREU = {   # Satz: (Scan, Ausschnitte (x, y) in Bildpunkten, Kante, cm im Spiel
 }
 
 
+def bunt(c, ton, k):
+    """Ein Flecken Laub hat nie nur einen Braunton: Felder in Blattgröße wechseln zwischen ocker, rotbraun, grau und fast schwarz."""
+    rng = np.random.default_rng(500 + k)
+    n = lambda weite: (lambda v: (v - v.mean()) / v.std())(nd.gaussian_filter(rng.standard_normal(c.shape[:2]), weite))
+    satt, hell, braun = ton
+    # Blattgrenzen: grob nach Helligkeit des Fotos verzerrt, dann folgen die Felder eher den Blättern als einem Nebel
+    bild = nd.gaussian_filter(c.mean(2), 14)
+    feld = n(55) + 1.6 * (bild - bild.mean()) / (bild.std() + 1e-6)
+    arten = [(DUNKEL, 0.34), (ROT, 0.62), (LAUBBRAUN, 0.95), (GRAU, 1.02), (OCKER, 1.22)]
+    lage = np.clip((np.argsort(np.argsort(feld.ravel())).reshape(feld.shape) / feld.size) * len(arten), 0, len(arten) - 0.001)
+    aus = np.zeros_like(c)
+    for i, (t_, h_) in enumerate(arten):
+        w = np.clip(1.25 - np.abs(lage - i - 0.5) * 1.5, 0, 1)[..., None]
+        aus += w * farbton(c, satt, hell * h_, braun, t_)
+        if i == 0:
+            summe = w.copy()
+        else:
+            summe += w
+    return aus / np.maximum(summe, 1e-3)
+
+
 def streu():
     for satz, (a, orte, kante, cm, hub, ton) in STREU.items():
         c, d, n = scan(a, "diff"), scan(a, "disp", True), scan(a, "nor_gl")
@@ -171,7 +209,7 @@ def streu():
             hoch = nd.gaussian_filter(d[s], 1.0)
             # Tiefe zwischen den Blättern: dunkel, wo viel darüber liegt
             ao = np.clip(1.0 - 2.2 * np.maximum(nd.gaussian_filter(hoch, 22) - hoch, 0) - 1.6 * np.maximum(nd.gaussian_filter(hoch, 7) - hoch, 0), 0.25, 1)
-            col = farbton(c[s], *ton)
+            col = bunt(c[s], ton, k)
             # helle Blätter stechen sonst wie Papier heraus
             l = col.mean(2, keepdims=True)
             col = col * np.where(l > 0.42, (0.42 + 0.35 * (l - 0.42)) / np.maximum(l, 1e-3), 1.0)
@@ -316,19 +354,51 @@ def wurzeln():
                 ast(rng, teile, (x, rng.uniform(-0.06, 0.10), rng.uniform(-0.12, 0.10)), (0.35 * rng.normal(), 0.25 * rng.normal(), -1), lang, 0.006 + 0.016 * rng.random() ** 2.5, 1 if rng.random() < 0.45 else 0, (0, 0, -0.10), 0.55, 4, True, 0.8)
             for _ in range(3):
                 ast(rng, teile, (rng.normal() * breit * 0.3, 0.0, 0.0), (0.7 * rng.normal(), 0.2, -1), 2.2 + 1.6 * rng.random(), 0.030 + 0.02 * rng.random(), 2, (0, 0, -0.06), 0.45, 6)
-        else:
-            lang, r0, ri = ((7.0, 0.16, (1.0, 0.1, -0.45)), (5.5, 0.11, (0.35, 0.1, -1.0)), (8.0, 0.21, (-1.0, 0.0, -0.18)))[k - 4]
+        elif k < 6:
+            lang, r0, ri = ((7.0, 0.16, (1.0, 0.1, -0.45)), (5.5, 0.11, (0.35, 0.1, -1.0)))[k - 4]
             ast(rng, teile, (-0.4 * lang * ri[0], -0.10, 0.0), ri, lang, r0, 3, (0, 0, -0.012), 0.42, 10, True, 0.55)
+        else:                                                  # ein Glied, 1 cm lang, 2,5 mm Halbmesser: Erdwand.cpp reiht sie zu Wurzeln, die der Wand folgen
+            z = np.linspace(-0.5, 0.5, 17)
+            r = 0.25 * np.sqrt(np.clip(1 - (np.abs(z) / 0.505) ** 5, 0, 1)) * (1 + 0.05 * np.sin(9 * z + 1) + 0.03 * np.sin(23 * z))
+            rohr(np.c_[0.012 * np.sin(7 * z), 0.012 * np.cos(5 * z), z], np.maximum(r, 0.004), 14, teile)
         P, F, U = np.concatenate(teile[0]), np.concatenate(teile[1]), np.concatenate(teile[2])
         me = netz("wurzel", P, F, U, np.clip(1 + 0.08 * P[:, 1], 0.7, 1))
         bb.schreiben("SM_Wurzel_" + "ABCDEFG"[k], me, "wurzel")
+
+
+def broesel():
+    """Handvoll Krümel aller Größen (rund 9 mm breit, z zeigt aus der Erde heraus): Damit ist die Abbruchkante durch und durch bröselig."""
+    from mathutils import Vector
+    for k in range(3):
+        rng = np.random.default_rng(700 + k)
+        formen = []
+        for i in range(6):
+            me = b.krume(60 + 7 * k + i, 3, 1.6)
+            me.calc_loop_triangles()
+            F = np.array([d.vertices[:] for d in me.loop_triangles])
+            P = np.array([v.co[:] for v in me.vertices])
+            P = P - P.mean(0)
+            formen.append((P / np.abs(P).max(), F))
+        PP, FF, n = [], [], 0
+        for i in range(190):
+            g = 0.012 + 0.074 * rng.random() ** 3.8
+            w, r = rng.random() * 6.283, 0.46 * rng.random() ** 0.62 * (1 - 0.5 * g / 0.09)
+            P, F = formen[int(rng.integers(6))]
+            Q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+            Q *= np.sign(np.linalg.det(Q))
+            P = (P * g * rng.uniform(0.55, 1.0, 3)) @ Q.T + (r * math.cos(w), r * math.sin(w), g * rng.uniform(-0.45, 0.55) + 0.05 * max(0, 0.4 - r) * rng.random())
+            PP.append(P); FF.append(F + n); n += len(P)
+        P, F = np.concatenate(PP), np.concatenate(FF)
+        me = netz("broesel", P, F, np.zeros((len(P), 2), np.float32))
+        me.color_attributes[0].name = "Sauber"
+        bb.schreiben("SM_Broesel_" + "ABC"[k], me, "krume")
 
 
 if __name__ == "__main__":
     import sys
     nur = sys.argv[1:]
     bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
-    for teil in (falllaub, streu, wurzeln):
+    for teil in (falllaub, streu, wurzeln, broesel):
         if not nur or teil.__name__ in nur:
             teil()
     p = os.path.join(b.OUT, "deko.json")

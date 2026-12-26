@@ -234,7 +234,7 @@ def kraeuter():
         rand = Image.fromarray((al * 255).astype(np.uint8)).resize((512, 512), Image.BOX)
         rand = (np.asarray(rand.filter(ImageFilter.MaxFilter(5))).astype(int) - np.asarray(rand.filter(ImageFilter.MinFilter(5))) > 100).astype(float)
         for n, k, g in liste:
-            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 1, 0.010 if asset != "fern_02" else 0.007, relief=1.0 if asset != "fern_02" else 0.5,
+            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 2 if asset == "celandine_01" else 1, 0.010 if asset != "fern_02" else 0.007, relief=1.0 if asset != "fern_02" else 0.5, rund=25 if asset == "celandine_01" else 0,
                                         fein=(lambda uv: (uv[:, 0] > 0.45) & (uv[:, 1] > 0.6)) if asset == "dandelion_01" else
                                         (lambda uv: t._bild(rand, uv) > 0.5) if asset == "fern_02" else None), tex)
     immergruen()
