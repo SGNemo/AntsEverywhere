@@ -88,6 +88,8 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny UnrotateVector(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny FindBetweenNormals(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetVisibleInRayTracing(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetEvaluateWorldPositionOffset(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetWorldPositionOffsetDisableDistance(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetCustomDataValue(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MarkRenderStateDirty(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetScale3D(A&&...) { return UEAny(); }
