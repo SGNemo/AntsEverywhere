@@ -207,7 +207,7 @@ namespace AntSim
             p.vel = float3(d.x * look.hop * s, look.rise, d.z * look.hop * s);
             p.yaw = p.goalYaw = Wrap(a);
             p.state = PreyState::Air;
-            p.life = math::max(math::min(p.life, 0.05f * look.life), p.life - Settings->hopCost * look.life); // jeder Sprung kostet Kraft, erschöpft bleibt sie sitzen
+            if (p.kind == PreyKind::Cricket) p.life = math::max(math::min(p.life, 0.05f * look.life), p.life - Settings->hopCost * look.life); // jeder Sprung kostet sie Kraft, erschöpft bleibt sie sitzen
             return true;
         }
         return false;
