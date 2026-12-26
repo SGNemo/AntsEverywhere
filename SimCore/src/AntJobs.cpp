@@ -467,10 +467,19 @@ namespace AntSim
         if (useTasks) { const byte m = spill && !waits || away && dHere != 0 && dHere != Far ? 1 : 0; if (tasks[self].moves != m) { AntTask tk = tasks[self]; tk.moves = m; tasks[self] = tk; } }
         // Die Königin bleibt frei: Nur wer sie pflegt, steht dicht an ihr. Alle anderen Ruhenden sitzen als Kreis um sie herum, nicht auf und über ihr
         // Ein kleiner, langsam wechselnder Teil derer in ihrer Nähe ist ihr Hofstaat: er geht zu ihr, beleckt sie und wird dann abgelöst
-        const float queenFar = queenCell.y >= 0 ? math::length(float3(c - queenCell)) : 1e9f;
+        // Nur in ihrer Kammer: Durch Erde hindurch oder von der Oberfläche aus zählt sie nicht (sonst schöbe sie dort die Tiere am Eingang herum)
+        float queenFar = 1e9f;
+        if (ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && queenCell.y >= 0 && math::length(float3(c - queenCell)) < 2.3f * ts.queenRoom && !AtSurface(c))
+        {
+            queenFar = math::length(float3(c - queenCell));
+            const int3 d = queenCell - c;
+            const int n = math::cmax(math::abs(d));
+            for (int k = 1; k < n; k++)
+                if (cells[grid.Index(c + int3(math::round(float3(d) * ((float)k / (float)n))))] != CellType::Air) { queenFar = 1e9f; break; }
+        }
         const bool courtier = ts.queenRoom > 0.0f && mode == ModeRest && useTasks && awake && self > 0 && !flee && !spill && !waits && !callow && !feeder && tasks[self].task == Task::Rest && queenFar < 2.0f * ts.queenRoom && c.y <= queenCell.y + 2 &&
             math::hash(uint2((uint)self ^ 0x0c07u, (uint)((time + 7.0f * (float)(self % 86)) / 600.0f))) % 1000u < (uint)(1000.0f * ts.queenCourt);
-        const bool onQueen = !courtier && ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && !flee && !spill && !waits && !callow && tasks[self].task != Task::QueenCare && (queenFar < 0.6f * ts.queenRoom || !Still(self, 9.0f)) && (queenFar < ts.queenRoom || (c.y > queenCell.y && (float)(c.y - queenCell.y) < 2.0f * ts.queenRoom && math::length(float2((c - queenCell).xz())) < ts.queenRoom)); // auch nicht an der Decke über ihr
+        const bool onQueen = !courtier && ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && !flee && !spill && !waits && !callow && tasks[self].task != Task::QueenCare && (queenFar < 0.6f * ts.queenRoom || !Still(self, 9.0f)) && (queenFar < ts.queenRoom || (queenFar < 1e8f && c.y > queenCell.y && (float)(c.y - queenCell.y) < 2.0f * ts.queenRoom && math::length(float2((c - queenCell).xz())) < ts.queenRoom)); // auch nicht an der Decke über ihr
         if (onQueen) { awake = true; home = false; }
         if (parked && !home && !onQueen)
         {
