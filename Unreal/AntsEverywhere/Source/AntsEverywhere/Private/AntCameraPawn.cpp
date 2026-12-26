@@ -105,6 +105,18 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Distance = Dist;
 	Yaw = FMath::RoundToFloat(Yaw / 90.f) * 90.f;
 	Pitch = 12.f;
+	bLandscape = false;
+}
+
+void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, float GroundZ)
+{
+	// 9 Grad: Der obere Bildrand liegt knapp über dem Horizont, so steht hinter den Pflanzen der Wald. Die Ansicht auf das
+	// ganze Becken zeigte zu vier Fünfteln Erdwand (PC-Runde 22)
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	ResetView(FVector(Center.X, Center.Y, GroundZ + 0.5f), FMath::Clamp((float)Size.Y * 0.5f / TanX + (float)Size.X * 0.5f, MinDistance, MaxDistance));
+	Pitch = 9.f;
+	LandscapeTarget = Target;
+	bLandscape = true;
 }
 
 void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
@@ -118,7 +130,7 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
 	const float Fit = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
 	// Vor der Scheibe bleiben und flach genug schauen: Bei einem jungen Nest dicht unter dem Gras stand sonst nur die Grassode im Bild
 	const float Dist = FMath::Max(Fit, ToGlass + 3.f);
-	if (Dist > Distance * 0.9f) return; // schon nah genug
+	if (Dist > Distance * 0.9f && !AtLandscape()) return; // schon nah genug (in der Startansicht der Natur liegt das Nest unter dem Bild)
 	TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch;
 	Pitch = NestPitch = FMath::Min(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(UnderSod, FMath::Max(ToGlass, 1.f))), -12.f, 55.f));
 	Target = NestTarget = Rooms.GetCenter();
@@ -193,14 +205,14 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
-	// Bewegungsunschärfe: Unreals Vorgabe (halbe Belichtung bei 30 Bildern je Sekunde, bis 5 % der Bildbreite) zieht
-	// bildfüllende laufende Ameisen zu durchsichtigen Schlieren. Hier kurze Belichtung, höchstens 0,5 % (rund 10 Bildpunkte).
-	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.5 und r.MotionBlur.Max 5 (alt), -1 = diese Werte.
+	// Bewegungsunschärfe aus: Aus Spielentfernung ist eine Ameise nur rund 25 Bildpunkte dick, schon 10 Bildpunkte Unschärfe
+	// machen eine Läuferin durchscheinend (PC-Runde 23, mit r.MotionBlurQuality 0 war sie deckend). Das Intro hat eigene Werte.
+	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.2 und r.MotionBlur.Max 0.5 (Stand bis Runde 23).
 	PP.bOverride_MotionBlurAmount = true;
 	PP.bOverride_MotionBlurMax = true;
 	PP.bOverride_MotionBlurTargetFPS = true;
-	PP.MotionBlurAmount = 0.2f;
-	PP.MotionBlurMax = 0.5f;
+	PP.MotionBlurAmount = 0.f;
+	PP.MotionBlurMax = 0.f;
 	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;
 	PP.bOverride_DepthOfFieldFstop = L.bOn;
