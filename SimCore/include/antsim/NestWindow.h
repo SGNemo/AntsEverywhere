@@ -22,6 +22,7 @@ namespace AntSim
     {
         /// Eine aufgeschnittene Kammer: Spalten u0..u1, Zeilen y0..y1, depth = Tiefe der Wand hinter ihrer vorderen Hälfte (Zellen)
         struct Room { int u0, u1, y0, y1; float depth; };
+        std::vector<int3> Young; // Königin und Brut, die auf stehen gebliebenem Boden zu sehen sind (Zellen)
         std::vector<Room> Rooms; // die wichtigste zuerst
 
         /// Tiefe ab der Scheibe, die weggelassen wird, in 1/CutInfo::OpenUnit Zelle: Open[u + y * U]. Leer = keine Öffnung.

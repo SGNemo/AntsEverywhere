@@ -239,6 +239,17 @@ static int Zeigen(int c, char** v)
 		return 0;
 	}
 
+	// Ist die Königin zu sehen?
+	for (int i = 0; i < w.Ants.Ants.Length(); i++)
+		if (w.Ants.Ants[i].state == AntState::Queen)
+		{
+			const int3 q = w.Ants.Ants[i].cell; const float3 t = w.Motion.Bodies[i].thorax;
+			const int u = side == 0 || side == 2 ? q.x : q.z, d = side == 0 ? q.z : side == 1 ? q.x : side == 2 ? g.size.z - 1 - q.z : g.size.x - 1 - q.x;
+			if (std::getenv("TIEFER")) for (int k = 0; k < 8; k++) { const int3 c(q.x, q.y - k, q.z); std::printf("  y %d Zelle %d Öffnung %.1f weg %d\n", c.y, (int)w.Soil.Cells[g.Index(c)], fenster.Open[(size_t)u + (size_t)c.y * fenster.U] / (float)CutInfo::OpenUnit, (int)sichtbar.IsCut(c, g.size)); }
+			std::printf("Königin u %d y %d Tiefe %d (anfangs %d %d %d), Öffnung dort %.1f, Körper %.2f %.2f %.2f, gezeichnet %d\n", u, q.y, d, heart.x, heart.y, heart.z,
+				reiter == -1 ? fenster.Open[(size_t)u + (size_t)q.y * fenster.U] / (float)CutInfo::OpenUnit : 0.0f, t.x, t.y, t.z, (int)f.list[(int)AntVis::Part::QueenMesosoma].size());
+		}
+
 	// Tiere
 	std::string js = "\"teile\":[";
 	bool first = true;
