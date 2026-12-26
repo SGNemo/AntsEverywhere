@@ -105,7 +105,7 @@ if "hoehen" in sys.argv:
     sys.exit()
 
 
-ENG = .045      # halbe Breite einer Strähne im Fall (cm)
+ENG = .024      # halbe Breite einer Strähne im Fall (cm)
 
 
 def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
@@ -198,7 +198,7 @@ bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1)
 kugel = bpy.context.object.data
 kp, kd = np.array([v.co for v in kugel.vertices]), np.array([list(p.vertices) for p in kugel.polygons])
 bpy.data.objects.remove(bpy.context.object)
-for k in range(44):
+for k in range(26):
     ort_ = fuss_[r_.integers(len(fuss_))] * [1, 1, 0] + [0, -.03, -.03]
     wf = np.concatenate([wf, kd + len(wv)])
     wv = np.concatenate([wv, ort_ + kp * (.006 + .016 * r_.random() ** 3)])

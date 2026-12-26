@@ -377,7 +377,7 @@ if (viel > 0.004)
 		float bl = dot(bd, bd);
 		if (bl > 1.0 || leben > 0.96) continue;
 		float saum = smoothstep(0.50, 0.97, bl);
-		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.62 * saum * smoothstep(1.0, 0.97, bl));
+		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.42 * saum * smoothstep(1.0, 0.97, bl));
 		NormalWS = normalize(float3(bd * 0.85, sqrt(max(1.0 - 0.72 * bl, 0.05))));
 	}
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
@@ -432,7 +432,7 @@ float e = 0.018, m = w.W(p);
 float2 g = float2(w.W(p + float2(e, 0.0)) - w.W(p - float2(e, 0.0)), 0.05 * (w.W(p + float2(0.0, 0.3)) - m)) * (1.0 - tropfen);
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
 float duenn = smoothstep(0.004, 0.05, Dicke);
-n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.9, duenn));
+n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.7, duenn) * lerp(1.0, 0.25, smoothstep(0.15, 0.6, N.z)));
 // Luft im Wasser: feine, mitgezogene Schlieren, dazwischen einzelne kleine Blasen
 float luft = (1.0 - tropfen) * smoothstep(0.25, 0.95, Luft + 0.8 * (m - 0.5));
 float zieh = w.R(p * float2(34.0, 5.0)) * 0.6 + w.R(p * float2(70.0, 17.0)) * 0.4, korn = w.R(p * float2(55.0, 130.0));
@@ -446,6 +446,7 @@ float3 T = refract(-V, n, 1.0 / 1.33);
 float3 n0 = normalize(N);
 float d1 = (0.02 + Dicke) / max(0.35, -dot(T, n0)), d0 = (0.02 + Dicke) / max(0.35, dot(V, n0));
 Versatz = T * d1 + V * d0;
+Versatz.z *= 0.3; // sonst stehen die Schichten des Felsens als Querbänder im Wasser
 Versatz *= min(1.0, 0.13 / max(length(Versatz), 1e-4));
 // An den runden Rändern lenkt das Wasser den Blick zur Seite: dort wird es dunkler. Dickes Wasser schluckt etwas Rot.
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
@@ -1074,7 +1075,7 @@ def fall_material(h):
     MEL.connect_material_expressions(bild, "", mal, "A")
     MEL.connect_material_expressions(cu, "Durch", mal, "B")
     MEL.connect_material_property(mal, "", P.MP_EMISSIVE_COLOR)
-    MEL.connect_material_property(h["const1"](m, 0.05, -400, 400), "", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.09, -400, 400), "", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.255, -400, 480), "", P.MP_SPECULAR)
     wpo = _custom(h, m, FALL_WPO, "Tropfen springen", [("Uv", _uv(h, m, 0, 700), ""), ("Farbe", farbe, ""), ("Zeit", zeit, "")], [], -500, 700)
     MEL.connect_material_property(wpo, "", P.MP_WORLD_POSITION_OFFSET)

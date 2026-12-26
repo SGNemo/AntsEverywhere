@@ -144,7 +144,7 @@ namespace Deko
 		if (ende.y > g.origin.z + 25.0f * g.cell) return; // hört schon im Becken auf
 		// Von der Mitte am Auslauf aus: Versatz (cm) und halbe Breite. Die Bögen laufen zur Mitte des Felds, dort sieht man sie von oben
 		struct Knick { float x, z, halb; };
-		static const Knick K[] = { { 0.10f, 2.2f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { -0.15f, -2.6f, 0.90f }, { -0.85f, -4.5f, 0.70f }, { -1.95f, -6.3f, 0.55f }, { -2.85f, -8.1f, 0.35f }, { -3.25f, -9.5f, 0.10f }, { -3.4f, -10.8f, 0.02f } };
+		static const Knick K[] = { { 0.05f, 2.2f, 0.0f }, { 0.0f, 0.9f, 0.0f }, { -0.25f, -1.4f, 0.80f }, { -1.0f, -3.0f, 0.68f }, { -2.1f, -4.6f, 0.55f }, { -3.0f, -6.3f, 0.36f }, { -3.4f, -7.6f, 0.12f }, { -3.55f, -8.8f, 0.02f } };
 		const float breit = e.half * g.cell;
 		const int n = (int)(sizeof(K) / sizeof(K[0]));
 		auto Kurve = [](float a, float b, float c, float d, float t) { return 0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t * t + (3.0f * b - a - 3.0f * c + d) * t * t * t); };
@@ -167,7 +167,7 @@ namespace Deko
 			const float2 q = lauf[m::min((int)i + 1, (int)lauf.size() - 1)].p - lauf[m::max((int)i - 1, 0)].p;
 			const float2 r = m::normalizesafe(float2(-q.y, q.x), float2(1, 0)) * (lauf[i].halb + 1.6f);
 			const float neben = 0.5f * (boden(lauf[i].p + r) + boden(lauf[i].p - r)) - 0.16f;
-			spiegel = m::min(spiegel - 0.004f, m::lerp(spiegel, neben, 0.12f));
+			spiegel = m::min(spiegel - (i > 0 ? 0.004f : 0.0f), m::lerp(spiegel, neben, 0.12f * m::saturate((lauf[i].weg - 1.0f) / 3.0f)));
 			lauf[i].spiegel = spiegel;
 		}
 	}

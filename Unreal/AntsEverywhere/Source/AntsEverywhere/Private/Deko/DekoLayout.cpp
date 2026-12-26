@@ -149,13 +149,6 @@ namespace Deko
 		}
 	}
 
-	/// Halbe Breite (Zellen) des Auslaufs vorn, abzüglich Abstand x zur Mitte; <= 0: hier fließt der Bach nicht aus dem Becken
-	static float Outlet(const AntSim::Habitat& h, float away)
-	{
-		if (!h.HasStream() || h.Grid.Round() || h.Stream.back().pos.z > 25.0f) return 0.0f;
-		return h.Stream.back().half + 1.0f - away;
-	}
-
 	/// Kiesel am Ufer, halb im Wasser, und Moos auf der Felsstufe, wo kein Wasser läuft (eigene Zufallsfolge).
 	static void AlongStream(const AntSim::SimWorld& w, const Ground& gr, std::vector<Inst>& out)
 	{
@@ -201,23 +194,6 @@ namespace Deko
 				out.push_back(c);
 			}
 		}
-		// ---- Schwelle am Auslauf: Zwischen Wasser und vorderer Scheibe sickert der Bach durch nasse Steine, draußen geht er weiter (Umland.cpp)
-		if (Outlet(h, 0.0f) > 0.0f)
-		{
-			Rng sr{ 60913u };
-			const AntSim::StreamPoint& p = h.Stream.back();
-			for (int i = 0; i < 900; i++)
-			{
-				const float r1 = sr.Next(), r2 = sr.Next(), r3 = sr.Next(), r4 = sr.Next(), r5 = sr.Next();
-				const float x = p.pos.x + 0.5f + (2.0f * r1 - 1.0f) * (p.half + 1.0f);
-				const float size = i < 60 ? 0.42f + 0.26f * r2 : i < 300 ? 0.20f + 0.16f * r2 : 0.08f + 0.10f * r2;
-				const float z = size * 5.2f + r3 * m::max(0.5f, p.pos.z + 0.5f - 0.75f * p.half - size * 5.2f);
-				if (!gr.Inside(x, z) || h.StreamEdge[gr.Column(x, z)] < -4.0f || !Fits(x, z, size * 4.2f)) continue;
-				Inst q = Place(gr, r4 < 0.2f ? KiesA : r4 < 0.6f ? KiesB : KiesC, x, z, r5 * TwoPi, size, 1.12f + 0.75f * r4, size * 0.6f, 0.4f, size * 0.10f);
-				q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r2 - 0.5f) * 0.5f);
-				out.push_back(q);
-			}
-		}
 		// ---- Ufer: erst wenige große, dann viele kleine, alle verschieden und halb im Boden
 		for (int i = 0; i < 5200; i++)
 		{
@@ -229,14 +205,14 @@ namespace Deko
 			const int col = gr.Column(x, z);
 			const float e = h.StreamEdge[col];
 			// Nester statt gleichmäßig gestreut, am dichtesten an der Wasserlinie
-			const float nest = m::saturate(0.45f + 1.1f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
+			const float nest = m::saturate(0.25f + 1.6f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
 			if (e < -2.2f || e > 8.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 3.0f))) continue;
 			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
 			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
 			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
 			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
 			const bool wet = e < 3.4f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
-			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.02f + 0.08f * r4));
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.03f + 0.18f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
 			out.push_back(q);
 		}
@@ -726,7 +702,6 @@ namespace Deko
 					// Dichte schwankt, reißt aber nie ganz ab; hinten im Streifen dünnt sie aus
 					const float dense = 0.72f + 0.55f * AntSim::noise::cnoise(float2(at.x * 0.045f + 7.0f, 2.0f)) - 0.035f * off;
 					if (r1 > dense || !gr.Inside(at.x, at.y)) continue;
-					if (w.Habitat.HasStream() && Outlet(w.Habitat, std::fabs(at.x - w.Habitat.Stream.back().pos.x - 0.5f)) > 0.0f) continue; // Auslauf des Bachs: Steine statt Rasen
 					if (Nest(at.x, at.y) < 17.0f || Shore(at.x, at.y) < 2.5f || Dish(at.x, at.y) < 5.0f || Stem(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.0f)) continue;
 					const float patch = AntSim::noise::cnoise(float2(at.x * 0.085f + 31.0f, at.y * 0.2f));
 					if (r2 < 0.20f + 0.45f * patch) Put(MoosA + (int)(r3 * 3.999f), at.x, at.y, r4 * TwoPi, 0.16f + 0.20f * r5, 0.25f + 0.5f * r1, 0.12f, 0.10f * r5, r4 * 31.0f, 0.02f);

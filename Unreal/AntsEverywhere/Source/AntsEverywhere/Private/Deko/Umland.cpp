@@ -451,14 +451,14 @@ namespace Deko
 				const float2 p = st.p + float2(std::cos(2.0f * Pi * b), std::sin(2.0f * Pi * b)) * (st.halb * 0.7f + (1.3f + 0.7f * ende) * c1);
 				Auslauf::Stelle nah; float ufer; float2 fluss;
 				if (p.y > f.z0 - 0.03f - 0.5f * (0.07f + 0.7f * (k < 300 ? 1.0f : 0.2f)) || !f.bach.Nah(p, 2.0f, nah, ufer, fluss)) continue;
-				const float nest = m::saturate(0.5f + 1.1f * AntSim::noise::cnoise(p * 0.9f + 51.0f));
-				if (ufer < -0.22f - 0.6f * ende - 0.8f * m::saturate(1.9f - nah.weg) || t1 > (nah.weg < 1.9f ? 1.6f : nest) * (ufer < 0.0f ? 0.6f + 0.4f * ende : m::exp(-ufer / 0.38f))) continue;
+				const float nest = m::saturate(0.22f + 1.7f * AntSim::noise::cnoise(p * 0.8f + 51.0f));
+				if (ufer < (k % 9 == 0 ? -0.8f : -0.22f) - 0.6f * ende || t1 > nest * (ufer < 0.0f ? 0.6f + 0.4f * ende : m::exp(-ufer / 0.38f))) continue;
 				const float gross = k < 300 ? 0.36f + 0.42f * g1 * g1 : k < 1700 ? 0.17f + 0.18f * g1 : 0.07f + 0.10f * g1;
 				if (k < 300 && !Frei(p, 0.4f * gross)) continue;
 				if (k < 300) belegt.push_back({ p, 0.35f * gross });
 				Inst i;
 				i.mesh = w1 < 0.18f ? KiesA : w1 < 0.6f ? KiesB : KiesC;
-				i.pos = float3(p.x, f.Hoehe(s, (p.x - f.x0) / (f.x1 - f.x0), f.z0 - p.y) - gross * 0.015f, p.y);
+				i.pos = float3(p.x, f.Hoehe(s, (p.x - f.x0) / (f.x1 - f.x0), f.z0 - p.y) - gross * (0.03f + 0.20f * w1), p.y);
 				i.up = m::normalize(float3(0.7f * (g1 - 0.5f), 1.0f, 0.7f * (c1 - 0.5f)));
 				i.yaw = 17.0f * t1 + 2.0f * Pi * w1; i.scale = gross; i.height = 1000.0f; i.column = -1;
 				i.tint = 0.12f + 0.75f * zb.Next() + (ufer < 0.34f + 0.16f * AntSim::noise::cnoise(p * 2.1f) ? 1.0f : 0.0f); // am Wasser nass

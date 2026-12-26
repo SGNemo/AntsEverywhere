@@ -36,7 +36,7 @@ if "nur-kern" not in sys.argv:
     r = np.random.default_rng(3)
     ns = sum(np.sin(c @ (w := r.normal(size=3) * f) + r.uniform(0, 6)) / k for k, f in enumerate((3, 4, 6, 9, 13, 19), 1)) / 2.0
     d, _ = cKDTree(q["wv"]).query(c)
-    trocken = np.clip((d - .30 - .22 * ns) / .34, 0, 1)                                      # Spritzwasser: breiter, unregelmäßiger nasser Hof
+    trocken = np.clip((d - .50 - .30 * ns) / .45, 0, 1)                                      # Spritzwasser: breiter, unregelmäßiger nasser Hof
     trocken = np.minimum(trocken, np.clip((c[:, 2] - .10 - .06 * ns) / .12, 0, 1))          # am Becken zieht das Wasser hoch
     sauber = np.clip((c[:, 2] + .15 + .18 * ns) / .35, .0, 1)
     voll = netz("bachfels_voll", q["fv"], q["ff"])

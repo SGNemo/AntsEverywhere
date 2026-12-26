@@ -53,7 +53,10 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             if e < 8:
                 continue
             p = P[i, :e]
-            perle = 1 + .30 * np.sin(t[:e] * 95 + 2.1 * np.sin(t[:e] * 41 + k) + k * 1.7) + .12 * np.sin(t[:e] * 210 + i * .15 + k)
+            # im freien Fall wachsen sie, dünne Rinnsale reißen unten in Tropfen (Plateau-Rayleigh)
+            fall = np.cumsum(L[i, :e] > .05) * dt
+            stark = np.clip(.18 + fall * (14 if menge * n < .3 else 7), 0, .95)
+            perle = 1 + stark * np.sin(t[:e] * 170 + 2.1 * np.sin(t[:e] * 61 + k) + k * 1.7) + .12 * np.sin(t[:e] * 330 + k)
             m = menge * dt * perle
             s = 3                                                                          # Zwischenschritte, damit schnelle Bahnen nicht perlen
             q = np.concatenate([p[:-1] + (p[1:] - p[:-1]) * j / s for j in range(s)])
@@ -61,7 +64,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             c = np.floor((q - lo) / H).astype(int)
             ok = ((c >= 0) & (c < dim)).all(1)
             np.add.at(masse, tuple(c[ok].T), g[ok])
-            pk.append(p); pt.append(t[:e]); pw.append(W[i, :e] * .6 + np.clip(.30 - p[:, 2], 0, .30) * 1.3)
+            pk.append(p); pt.append(t[:e]); pw.append(W[i, :e] * .38 + np.clip(.10 - p[:, 2], 0, .10) * 2.4)
     wasser = nd.gaussian_filter(masse / H ** 3, 1.7)                                          # Anteil Wasser je Zelle
     print("  Wasser im Raster %.3f cm³" % masse.sum())
     nah = nd.binary_dilation(wasser > .03, iterations=4)
@@ -86,7 +89,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     e = np.r_[f[:, :2], f[:, 1:]]
     _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v), len(v))), directed=False)
     zahl = np.bincount(lab[f[:, 0]], minlength=lab.max() + 1)
-    f = f[zahl[lab[f[:, 0]]] > 5000]
+    f = f[zahl[lab[f[:, 0]]] > 260]
     b, inv = np.unique(f, return_inverse=True)
     me = bpy.data.meshes.new("k2"); me.from_pydata(vv[b].tolist(), [], inv.reshape(-1, 3).tolist()); o.data = me
     if len(f) > dreiecke:
