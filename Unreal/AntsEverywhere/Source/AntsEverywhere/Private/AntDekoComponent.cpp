@@ -472,6 +472,17 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& C
 	if (bShow) FollowGround(W, Cut);
 }
 
+void UAntDekoComponent::DropBruch()
+{
+	if (BruchRoots) { BruchRoots->DestroyComponent(); BruchRoots = nullptr; return; }
+	while (BruchParts.Num() > 0)
+	{
+		UInstancedStaticMeshComponent* C = BruchParts.Last();
+		BruchParts.RemoveAt(BruchParts.Num() - 1);
+		if (C) { C->DestroyComponent(); return; }
+	}
+}
+
 bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
 	if (!B)
@@ -498,7 +509,7 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 			const FString Name(Deko::MeshNames[Step]);
 			UStaticMesh* Mesh = LoadPart(*Name);
 			if (!Mesh) continue;
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), FName(*(TEXT("Bruch_") + Name)), RF_Transient);
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UInstancedStaticMeshComponent::StaticClass(), FName(*(TEXT("Bruch_") + Name))), RF_Transient);
 			C->SetupAttachment(this);
 			C->SetStaticMesh(Mesh);
 			C->SetMobility(EComponentMobility::Movable);
@@ -524,7 +535,7 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	if (R.idx.empty()) { if (BruchRoots) BruchRoots->SetVisibility(false); return false; }
 	if (!BruchRoots)
 	{
-		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bruch_Wurzeln"), RF_Transient);
+		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Bruch_Wurzeln")), RF_Transient);
 		BruchRoots->SetupAttachment(this);
 		BruchRoots->SetMobility(EComponentMobility::Movable);
 		BruchRoots->SetCollisionEnabled(ECollisionEnabled::NoCollision);

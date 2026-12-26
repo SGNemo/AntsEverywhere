@@ -217,8 +217,8 @@ def vereinfachen(q, zahl):
 
 # Dicke der Beinglieder (Lage, Halbmesser) nach Fotos und Scan: Schenkel eine schlanke Spindel mit kleinem Schenkelring am Ansatz, Schiene fast
 # ein gleichmäßiger Stab, der zum Fuß hin zuläuft. Vorher waren beide Keulen mit einer Kugel als Knie
-BEIN = {"Schenkel": [(0, .33), (.35, .42), (.66, .44), (.90, .27), (1.35, .45), (2.2, .65), (3.3, .74), (4.5, .67), (6, .54), (7.5, .44), (8.5, .38), (9.0, .31), (9.4, .28)],
-        "Schiene": [(0, .33), (.5, .29), (1, .28), (3, .37), (6, .455), (8.3, .47), (9.0, .41), (9.4, .32), (9.6, .28)]}
+BEIN = {"Schenkel": [(0, .33), (.35, .45), (.66, .46), (.90, .24), (1.35, .40), (2.2, .58), (3.3, .69), (4.5, .66), (6, .53), (7.5, .44), (8.5, .38), (9.0, .31), (9.4, .28)],
+        "Schiene": [(0, .31), (.5, .27), (1, .26), (3, .35), (6, .47), (8.3, .50), (9.0, .41), (9.4, .32), (9.6, .28)]}
 
 
 def schlank(q, ziel):
@@ -254,7 +254,7 @@ def geissel(q, seiten=11, lang=11.0):
     t, r, hell = [], [], []
     for i in range(11):
         r0 = .35 + .24 * (i / 10) ** .8
-        profil = [(0, .80), (.07, .965), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        profil = [(0, .85), (.07, .975), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.54)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -263,7 +263,7 @@ def geissel(q, seiten=11, lang=11.0):
     mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
     a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
-    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .35, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .20, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
     N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
     f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
          for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
@@ -271,7 +271,7 @@ def geissel(q, seiten=11, lang=11.0):
     return P, N, np.array(f), C
 
 
-SAUM = .034                                         # Breite des hellen Plattenrands (Anteil der Länge)
+SAUM = .046                                         # Breite des hellen Plattenrands (Anteil der Länge)
 PLATTE = .0026                                      # Höhe der Stufe am Hinterrand einer Platte, cm
 KANTEN = [.285, .495, .690, .850]                   # Plattenränder wie hinterleib() im Film
 
@@ -307,7 +307,7 @@ def gitter(q, ringe, spalten, nr=520, ns=220, glatt=.72):
     kk = kanten(w)
     rand = [-SAUM, -.012, -.0030, -.0004, .0004, .0060] if ringe > 20 else []
     basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
-    alle = sorted([t for t in basis if not rand or not any(-.036 < t - k < .016 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
+    alle = sorted([t for t in basis if not rand or not any(-SAUM - .002 < t - k < .016 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
     st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
     T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
     I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
@@ -447,10 +447,10 @@ def brust(ringe=260, spalten=176, hr=36, hs=26):
     for o, u, r in HUEFTE:
         for sd in (-1, 1):
             a, b = np.array(o) * [sd, 1, 1], np.array(u) * [sd, 1, 1]; m, nr = hs, hr; s = np.linspace(0, 1, nr); T = b - a; T /= np.linalg.norm(T); q1 = norm(np.cross(T, [0, 0, 1.])); q2 = np.cross(T, q1)
-            pr = r * np.interp(s, [0, .1, .35, .7, .88, .96, 1], [.60, .98, .92, .66, .40, .47, .06]); ph = np.arange(m) * 2 * np.pi / m
+            pr = r * np.interp(s, [0, .1, .30, .62, .80, .85, .92, .97, 1], [.58, .92, .80, .50, .35, .26, .43, .35, .06]); ph = np.arange(m) * 2 * np.pi / m
             P = a + (b - a) * s[:, None] + .0022 * np.sin(np.pi * s)[:, None] * np.array([sd, 0, 0]); X = (P[:, None] + pr[:, None, None] * (q1 * np.cos(ph)[:, None] + .82 * q2 * np.sin(ph)[:, None])).reshape(-1, 3)
             e = np.arange((nr - 1) * m); e1 = e // m * m + (e + 1) % m; f = np.concatenate([np.stack([e, e1, e + m], 1), np.stack([e1, e1 + m, e + m], 1)]); F = np.concatenate([F, f + len(V)])
-            c = np.zeros((len(X), 4)); c[:, 0] = np.repeat(.30 * np.clip((s - .86) / .12, 0, 1), m); V, C = np.concatenate([V, X]), np.concatenate([C, c])
+            c = np.zeros((len(X), 4)); c[:, 0] = np.repeat(.55 * np.clip((s - .80) / .06, 0, 1), m); V, C = np.concatenate([V, X]), np.concatenate([C, c])
     N = eckennormalen(V, F); teil = np.concatenate([np.zeros(ringe * spalten, int), 1 + np.arange(6).repeat(hr * hs)])
     for k in range(7):
         m = teil == k; mitte = V[m].mean(0)
@@ -463,7 +463,7 @@ def brusthaare(q, saat=5):
     """kurzer anliegender Flaum und wenige stehende Borsten auf dem Rücken, wie auf den Fotos"""
     z = np.random.default_rng(saat); v, n = q["v"], q["n"]; w = np.zeros(len(v)); np.add.at(w, q["f"].ravel(), np.repeat(np.linalg.norm(np.cross(v[q["f"][:, 1]] - v[q["f"][:, 0]], v[q["f"][:, 2]] - v[q["f"][:, 0]]), axis=1), 3))
     H, W = [], []
-    for zahl, lo, hi, d, steil, wo in ((900, .0030, .0050, .00012, .30, n[:, 1] > -.3), (90, .0075, .0130, .00024, 1.0, (n[:, 1] > .55) & (v[:, 1] > .012))):
+    for zahl, lo, hi, d, steil, wo in ((1100, .0022, .0060, .00012, .30, n[:, 1] > -.3), (90, .0075, .0130, .00024, 1.0, (n[:, 1] > .55) & (v[:, 1] > .012))):
         p = w * wo; i = z.choice(len(v), zahl, p=p / p.sum(), replace=False); r = n[i] * steil + [0, 0, -.8 if steil < .5 else -.25] + z.normal(0, .16, (zahl, 3)); r = norm(r - n[i] * np.minimum((r * n[i]).sum(1) - .22, 0)[:, None])
         L = z.uniform(lo, hi, zahl)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]; H.append(v[i][:, None] + L * (s * r[:, None] + .20 * s * s * np.array([0, 0, -1.]))); W.append(np.full((zahl, 1), d))
     return np.concatenate(H), np.concatenate(W)
@@ -476,9 +476,9 @@ def leibhaare(q, nr=520, ns=220, saat=6):
     for k, m in reihe:
         w = (np.arange(m) + z.uniform(-.38, .38, m)) / m; t.append(k + z.normal(0, .006, m)); s.append((w * ns).astype(int) % ns)
     t, s = np.concatenate(t), np.concatenate(s); fl = np.arange(len(t)) < 4600; w = s / ns * 2 * np.pi      # in Büscheln mit dünneren Stellen, am Bauch und in der Plattenmitte weniger: gleichmäßig gesät sieht nach Bürste aus
-    bu = .5 + .27 * np.sin(t * 23 + 2.3 * np.sin(w * 2 + 1)) + .23 * np.sin(w * 5 + 9 * t + 2); da = z.random(len(t)) < np.where(fl, .30 + .95 * bu, 1.7 * bu - .15); t, s, fl = t[da], s[da], fl[da]; i = zeile(t); p, n = V[i, s], N[i, s]
-    r = n * np.where(fl, .20, .85)[:, None] + [0, 0, -.9] + z.normal(0, 1, (len(t), 3)) * np.where(fl, .13, .10)[:, None]; r = norm(r - n * np.minimum((r * n).sum(1) - np.where(fl, .12, .45), 0)[:, None])
-    L = np.where(fl, z.uniform(.0028, .0056, len(t)), z.uniform(.009, .0135, len(t)))[:, None, None]; u = np.linspace(0, 1, 5)[None, :, None]
+    bu = .5 + .27 * np.sin(t * 23 + 2.3 * np.sin(w * 2 + 1)) + .23 * np.sin(w * 5 + 9 * t + 2); da = z.random(len(t)) < np.where(fl, .05 + 1.25 * bu, 2.0 * bu - .30); t, s, fl = t[da], s[da], fl[da]; i = zeile(t); p, n = V[i, s], N[i, s]
+    r = n * np.where(fl, .20, .85)[:, None] + [0, 0, -.9] + z.normal(0, 1, (len(t), 3)) * np.where(fl, .20, .20)[:, None]; r = norm(r - n * np.minimum((r * n).sum(1) - np.where(fl, .12, .45), 0)[:, None])
+    L = np.where(fl, z.uniform(.0018, .0062, len(t)), z.uniform(.0055, .0165, len(t)))[:, None, None]; u = np.linspace(0, 1, 5)[None, :, None]
     return p[:, None] + L * (u * r[:, None] + .16 * u * u * np.array([0, 0, -1.])), np.where(fl, .000095, .00022)[:, None]
 
 
@@ -490,7 +490,7 @@ def main(ordner):
             q = brust(); q["h"], q["w"] = brusthaare(q)
         if film.startswith("Stiel"):                # von oben eine schmale, an den Enden zulaufende Schuppe statt eines eckigen Riegels
             for k in "vh":
-                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.25 + .75 * np.sqrt(1 - x * x)))
+                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.55 + .45 * np.sqrt(1 - x * x)))
                 q[k][..., 0] *= 1 + (1 - hoch) * .35 * (1 - x)     # Ansatz und Stiel kräftiger
         if film == "LeibA":
             q = platten(q); q["h"], q["w"] = leibhaare(q)
@@ -514,7 +514,7 @@ def main(ordner):
             if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
                 for k in "vh":                      # Haut und Härchen gleich, sonst schweben Härchen neben den Krallen
                     q[k] = q[k].astype(np.float64); z = q[k][..., 2]; t = np.clip(z - 12.2, 0, 1)
-                    q[k][..., 0] *= 1 - .74 * t; q[k][..., 2] = z - .62 * t * (z - 12.2)
+                    q[k][..., 0] *= 1 - .80 * t; q[k][..., 2] = z - .74 * t * (z - 12.2)
             if film in ("Geissel", "Fuss"):
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .15     # Glieder gehen auch farblich ineinander über
                 if film == "Fuss":
