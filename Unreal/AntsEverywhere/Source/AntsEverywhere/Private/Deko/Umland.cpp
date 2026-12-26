@@ -44,7 +44,7 @@ namespace Deko
 		for (int s = 0; s < UmlandFelder; s++)
 		{
 			UmlandFeld& o = out[s];
-			o.pos.clear(); o.normal.clear(); o.tri.clear(); o.inst.clear();
+			o.pos.clear(); o.normal.clear(); o.tri.clear(); o.inst.clear(); o.nass.clear(); o.bach = Bach();
 			const bool ecke = s >= UmlandSeiten;
 			if (ecke && f.r > 0.0f) continue;                             // rundes Glas: vier Viertelringe ohne Ecken
 			const float lang = m::length(f.Punkt(s, 0.45f, 6.0f) - f.Punkt(s, 0.55f, 6.0f)) * 10.0f;
@@ -77,6 +77,11 @@ namespace Deko
 					const int a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, e = c + 1;
 					Dreieck(a, b, e, float3(0, 1, 0)); Dreieck(a, e, c, float3(0, 1, 0));
 				}
+			if (s == UmlandVorn && !f.bach.lauf.empty())
+			{
+				for (const float3& p : o.pos) o.nass.push_back(f.bach.Nass(float2(p.x, p.z)));
+				f.bach.Wasser(o.bach);
+			}
 			// ---- Bewuchs. Weiter außen größer und lockerer, dort sieht man ihn nur noch schräg und unscharf
 			Zufall z{ 90001u + 7717u * (uint32_t)s };
 			auto Frei = [&](float2 p, float r)
@@ -93,6 +98,15 @@ namespace Deko
 				i.pos = float3(p.x, f.Hoehe(s, u, d) - tief * gross, p.y);
 				i.up = m::normalize(float3(schief * std::cos(w2), 1.0f, schief * std::sin(w2)));
 				i.yaw = w1; i.scale = gross; i.tint = ton; i.height = 1000.0f; i.column = -1;
+				// Der Bach im Becken und davor bleibt offen: nichts hängt breit darüber. Wo er draußen versickert, darf Laub liegen
+				if (const float weit = (mesh >= FalllaubA && mesh <= StreuH ? 1.25f : 0.85f) * Ausladung(mesh) * gross; weit > 0.0f && !f.bach.lauf.empty())
+				{
+					Auslauf::Stelle st; float ufer; float2 fluss;
+					if (f.bach.Nah(p, weit, st, ufer, fluss) && !(st.weg > 0.92f * f.bach.lauf.back().weg && mesh >= FalllaubA && mesh <= StreuH)) return;
+					const float ab = f.Abstand(p);
+					const int cx = m::clamp((int)((p.x - f.g.origin.x) / f.g.cell), 0, f.g.WallHi(0) - 1), cz = m::clamp((int)((p.y - f.g.origin.z) / f.g.cell), 0, f.g.size.z - 1);
+					if (ab + m::max(0.0f, w.Habitat.StreamEdge[cx + f.g.size.x * cz]) * f.g.cell < weit) return;
+				}
 				o.inst.push_back(i);
 			};
 			// Fläche des Bandes von a bis b cm Abstand in einem Feld: Anzahlen gelten für die ganze Landschaft und werden danach verteilt
@@ -134,19 +148,10 @@ namespace Deko
 				}
 			};
 			// Der Bach fließt vorn aus dem Becken in die Landschaft (BachForm.cpp): sein Lauf bleibt frei
-			const bool bach = w.Habitat.HasStream();
 			auto BachFrei = [&](float2 p, float r)
 			{
-				static const float3 Lauf[] = { float3(7.5f, -5.5f, 1.1f), float3(7.3f, -7.2f, 0.9f), float3(6.6f, -9.0f, 0.7f), float3(5.5f, -10.8f, 0.55f), float3(4.6f, -12.6f, 0.35f), float3(4.2f, -14.0f, 0.1f) };
-				if (!bach) return true;
-				const float2 q = p - f.c;
-				for (int i = 0; i < 5; i++)
-				{
-					const float2 a(Lauf[i].x, Lauf[i].y), e = float2(Lauf[i + 1].x, Lauf[i + 1].y) - a;
-					const float t = m::saturate(m::dot(q - a, e) / m::dot(e, e));
-					if (m::length(q - a - e * t) < m::lerp(Lauf[i].z, Lauf[i + 1].z, t) + 0.3f + 0.5f * r) return false;
-				}
-				return true;
+				Auslauf::Stelle st; float ufer; float2 fluss;
+				return !f.bach.Nah(p, 0.3f + 0.5f * r, st, ufer, fluss);
 			};
 			static const int Brocken[] = { FelsG, FelsH, FelsI, FelsJ, FelsK, FelsL };
 			// Maßstab: Es sind 20 cm echter Waldrand. Halme sind länger als das halbe Becken, Farne reichen über den Bildrand, ein Blatt ist
@@ -182,6 +187,30 @@ namespace Deko
 				if (!Frei2(p, 0.9f * rf)) continue;
 				belegt.push_back({ p, 0.7f * rf });
 				Setzen(mesh, u, d, gross, 0.25f, 0.42f);
+			}
+			// Ufergeröll am Bach: wenige große, viele kleine, dicht an der Wasserlinie und am Ende, wo er zwischen Steinen versickert
+			for (int k = 0, n = s == UmlandVorn && !f.bach.lauf.empty() ? 5200 : 0; k < n; k++)
+			{
+				Zufall zb{ 4711u + 2654435761u * (uint32_t)(k + 1) };
+				zb.Next();
+				const float a = zb.Next(), b = zb.Next(), c1 = zb.Next(), g1 = zb.Next(), t1 = zb.Next(), w1 = zb.Next();
+				const Auslauf::Stelle& st = f.bach.lauf[(size_t)(a * (float)(f.bach.lauf.size() - 1))];
+				const float ende = m::saturate((st.weg / f.bach.lauf.back().weg - 0.70f) / 0.25f);
+				const float2 p = st.p + float2(std::cos(2.0f * Pi * b), std::sin(2.0f * Pi * b)) * (st.halb * 0.7f + (1.3f + 0.7f * ende) * c1);
+				Auslauf::Stelle nah; float ufer; float2 fluss;
+				if (p.y > f.z0 - 0.03f - 0.5f * (0.07f + 0.7f * (k < 300 ? 1.0f : 0.2f)) || !f.bach.Nah(p, 2.0f, nah, ufer, fluss)) continue;
+				const float nest = m::saturate(0.22f + 1.7f * AntSim::noise::cnoise(p * 0.8f + 51.0f));
+				if (ufer < (k % 9 == 0 ? -0.8f : -0.22f) - 0.6f * ende || t1 > nest * (ufer < 0.0f ? 0.6f + 0.4f * ende : m::exp(-ufer / 0.38f))) continue;
+				const float gross = k < 300 ? 0.36f + 0.42f * g1 * g1 : k < 1700 ? 0.17f + 0.18f * g1 : 0.07f + 0.10f * g1;
+				if (k < 300 && !Frei(p, 0.4f * gross)) continue;
+				if (k < 300) belegt.push_back({ p, 0.35f * gross });
+				Inst i;
+				i.mesh = w1 < 0.18f ? KiesA : w1 < 0.6f ? KiesB : KiesC;
+				i.pos = float3(p.x, f.Hoehe(s, (p.x - f.x0) / (f.x1 - f.x0), f.z0 - p.y) - gross * (0.03f + 0.20f * w1), p.y);
+				i.up = m::normalize(float3(0.7f * (g1 - 0.5f), 1.0f, 0.7f * (c1 - 0.5f)));
+				i.yaw = 17.0f * t1 + 2.0f * Pi * w1; i.scale = gross; i.height = 1000.0f; i.column = -1;
+				i.tint = 0.12f + 0.75f * zb.Next() + (ufer < 0.34f + 0.16f * AntSim::noise::cnoise(p * 2.1f) ? 1.0f : 0.0f); // am Wasser nass
+				o.inst.push_back(i);
 			}
 			auto Ende = [&]() { return ecke ? 99.0f : m::min(u, 1.0f - u) * (f.r > 0.0f ? 0.5f * Pi * (f.r + d) : lang); };
 			// Laubstreu deckt den Boden, dort wo kein Moos wächst: erst das dunkle Eichenlaub, darauf Flecken mit großen Blättern

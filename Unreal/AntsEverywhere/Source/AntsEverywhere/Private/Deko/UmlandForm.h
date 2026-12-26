@@ -34,6 +34,7 @@ namespace Deko
 			std::vector<float> top;
 			float x0, x1, z0, z1, mitte = 0.0f, r = 0.0f;
 			float2 c;
+			Auslauf bach;                   // der Bach läuft vorn hinaus weiter (BachForm.cpp)
 
 			explicit Form(const AntSim::SimWorld& w) : g(w.Soil.Grid)
 			{
@@ -56,6 +57,9 @@ namespace Deko
 				float sum = 0.0f;
 				for (int s = 0; s < UmlandSeiten; s++) for (int i = 0; i < 16; i++) { const float2 p = Punkt(s, ((float)i + 0.5f) / 16.0f, 0.0f); sum += Rand(p); }
 				mitte = sum / (16.0f * (float)UmlandSeiten);
+				Auslauf neu;
+				neu.Bauen(w, [this](float2 p) { return Hoehe(UmlandVorn, (p.x - x0) / (x1 - x0), z0 - p.y); });
+				bach = neu;
 			}
 			/// Bodenhöhe im Becken an der nächsten Stelle zum Punkt
 			float Rand(float2 p) const
@@ -109,7 +113,7 @@ namespace Deko
 				const float huegel = 5.5f * Weich(9.0f, 34.0f, d) * (0.65f + 0.5f * AntSim::noise::cnoise(p * 0.045f + 7.0f));
 				const float welle = 1.1f * AntSim::noise::cnoise(p * 0.13f) + 0.35f * AntSim::noise::cnoise(p * 0.41f + 31.0f);
 				const float fern = mitte + huegel + welle * Weich(0.0f, 7.0f, d) - 5.0f * Weich(Weit - 9.0f, Weit, d);
-				return m::lerp(nah, fern, Weich(0.0f, 6.0f, d)) + 0.05f * AntSim::noise::cnoise(p * 2.3f) * Weich(0.2f, 1.5f, d);
+				return bach.Hoehe(p, m::lerp(nah, fern, Weich(0.0f, 6.0f, d)) + 0.05f * AntSim::noise::cnoise(p * 2.3f) * Weich(0.2f, 1.5f, d));
 			}
 		};
 	}

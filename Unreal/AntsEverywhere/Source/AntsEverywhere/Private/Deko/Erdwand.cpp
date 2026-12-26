@@ -1,6 +1,8 @@
 #include "Erdwand.h"
 #include "UmlandForm.h"
 
+#include <algorithm>
+
 namespace Deko
 {
 	using AntSim::float2;
@@ -395,6 +397,14 @@ namespace Deko
 		};
 		Netz(sp, boden, seite, out, Offen);
 		Narbe(sp, boden, seite, out, Offen);
+		// Wo der Bach vorn hinausfließt, hängt kein Bewuchs über die Kante ins Wasser
+		if (seite == UmlandVorn && !f.bach.lauf.empty())
+			out.inst.erase(std::remove_if(out.inst.begin(), out.inst.end(), [&](const Inst& i)
+			{
+				Auslauf::Stelle st; float ufer; float2 fluss;
+				const float2 p(i.pos.x, m::max(i.pos.z, f.z0));
+				return i.mesh != ZweigC && f.bach.Nah(p, 0.05f, st, ufer, fluss) && i.pos.y > st.spiegel - 0.4f;
+			}), out.inst.end());
 	}
 
 	bool BuildWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, float boden, int seite, unsigned long long& stand, WandNetz& out)
