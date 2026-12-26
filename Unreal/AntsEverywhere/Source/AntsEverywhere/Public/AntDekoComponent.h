@@ -4,16 +4,21 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+
+#include <vector>
+
 #include "AntDekoComponent.generated.h"
 
 class UInstancedStaticMeshComponent;
 class UMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPrimitiveComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
-namespace AntSim { class SimWorld; }
-namespace Deko { struct Bruch; struct Bach; }
+namespace AntSim { class SimWorld; struct CutInfo; }
+namespace Deko { struct Bruch; struct Inst; struct WandNetz; struct Bach; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -27,7 +32,8 @@ public:
 	void UpdateDeko(AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
 	/// Umgebung "Natur": Der Waldboden geht rings um das Becken weiter (Deko/Umland.h). Aufgebaut beim ersten Zeigen; das Feld,
 	/// in dem die Kamera steht, bleibt weg, damit der Schnitt durch die Erde frei ist. GroundZ = Waldboden unter dem Becken (relativ).
-	void UpdateUmland(const AntSim::SimWorld& World, bool bShow, UMaterialInterface* Soil, float GroundZ);
+	/// Cut = Schnitt und Nestöffnung: Dort und wo Ameisen an der Scheibe gegraben haben, bekommt die Erdwand Löcher.
+	void UpdateUmland(const AntSim::SimWorld& World, const AntSim::CutInfo& Cut, bool bShow, UMaterialInterface* Soil, float GroundZ);
 	/// Krümel, Steinchen und Wurzeln auf der offenen Erde vor dem Nest (Deko/Bruch.h); nullptr = Öffnung zu.
 	/// Portionsweise, je Aufruf eine Sorte (Step zählt weiter, false = fertig): alles auf einmal gab einen Ruckler.
 	bool ShowBruch(const Deko::Bruch* B, int32& Step);
@@ -62,6 +68,21 @@ private:
 	void FollowGround(const AntSim::SimWorld& World);
 	void BuildUmland(const AntSim::SimWorld& World, UMaterialInterface* Soil, float GroundZ);
 
+	/// Erdwand auf der Kameraseite (Deko/Erdwand.h): Netz mit Grasnarbe, Wurzeln und Steinen.
+	struct FWand
+	{
+		UProceduralMeshComponent* Netz = nullptr;
+		TMap<int32, UInstancedStaticMeshComponent*> Teile;
+		bool bGebaut = false, bShown = false;
+	};
+	void UpdateWand(const AntSim::SimWorld& World, const AntSim::CutInfo& Cut, int32 Seite, float GroundZ);
+	void ShowWand(FWand& Wand, const Deko::WandNetz& Netz);
+	void ShowWandTeile(FWand& Wand, bool bShow);
+	/// Baut ein Teil der Landschaft: hängt an dieser Komponente, ohne Kollision und Strahlen, Schatten bleibt stehen.
+	void AddUmlandTeil(UPrimitiveComponent* C);
+	/// Formen aufstellen; schon vorhandene Bauteile in Pool werden neu gefüllt, übrige geleert.
+	int32 PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool);
+
 	bool bMarkerRead = false;
 	bool bPlaced = false;
 	bool bVisibleNow = true;
@@ -79,6 +100,12 @@ private:
 	FUmlandFeld Umland[8]; // Deko::UmlandFelder
 	bool bUmland = false;            // aufgebaut
 	float UmlandWind = -1.f;
+	FWand WandEnden[4], WandBecken;  // je Seite die Enden neben dem Becken, dazu das Stück vor dem Becken auf der gezeigten Seite
+	int32 WandSeite = -1;
+	unsigned long long WandStand = 0;
+	double WandNext = 0.0;
+	bool bGlassOpen = false;         // Natur: Pflanzen im Becken hängen über die Kante, keine Scheibe hält sie auf
+	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> UmlandStoffe; // die Bauteile halten sie fest
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> UmlandTeile;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> BruchParts;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> BruchRoots;

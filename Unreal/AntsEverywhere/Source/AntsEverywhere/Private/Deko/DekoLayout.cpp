@@ -1,5 +1,6 @@
 #include "DekoLayout.h"
 #include "antsim/GroundCover.h"
+#include <algorithm>
 #include <cmath>
 
 using AntSim::float2;
@@ -31,7 +32,11 @@ namespace Deko
 		"SM_Kraut_A", "SM_Kraut_B", "SM_Kraut_C", "SM_Kraut_D", "SM_Kraut_E",
 		"SM_Loewenzahn_A", "SM_Loewenzahn_B",
 		"SM_Fels_G", "SM_Fels_H", "SM_Fels_I", "SM_Fels_J", "SM_Fels_K", "SM_Fels_L", "SM_Stamm",
-		"SM_Immergruen_A", "SM_Immergruen_B", "SM_Immergruen_C" };
+		"SM_Immergruen_A", "SM_Immergruen_B", "SM_Immergruen_C",
+		"SM_Falllaub_A", "SM_Falllaub_B", "SM_Falllaub_C", "SM_Falllaub_D", "SM_Falllaub_E", "SM_Falllaub_F", "SM_Falllaub_G", "SM_Falllaub_H",
+		"SM_Falllaub_I", "SM_Falllaub_J", "SM_Falllaub_K", "SM_Falllaub_L", "SM_Falllaub_M", "SM_Falllaub_N", "SM_Falllaub_O", "SM_Falllaub_P",
+		"SM_Streu_A", "SM_Streu_B", "SM_Streu_C", "SM_Streu_D", "SM_Streu_E", "SM_Streu_F", "SM_Streu_G", "SM_Streu_H",
+		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -54,7 +59,11 @@ namespace Deko
 		"kraut", "kraut", "kraut", "kraut", "kraut",
 		"loewenzahn", "loewenzahn",
 		"fels3", "fels3", "fels4", "fels4", "fels3", "fels4", "stamm",
-		"immergruen", "immergruen", "immergruen" };
+		"immergruen", "immergruen", "immergruen",
+		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
+		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
+		"streu1", "streu1", "streu1", "streu1", "streu2", "streu2", "streu2", "streu2",
+		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel" };
 
 	namespace
 	{
@@ -516,6 +525,7 @@ namespace Deko
 		// ---- Falllaub: trockene Blätter unter und neben den Pflanzen, flach auf der Erde
 		for (int i = 0; i < 260; i++)
 		{
+			if (w.Habitat.HasStream() || AntSim::DecoShape::IsRock(w.Habitat.Deco.empty() ? 0 : w.Habitat.Deco[0].shape)) break;
 			const float fx = rng.Next(), fz = rng.Next();
 			const float2 at = gr.At(fx, fz);
 			const float x = at.x, z = at.y;
@@ -581,6 +591,14 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio && w.Habitat.HasStream()) // Wasserfall und Bach bleiben zu sehen: nichts Ausladendes hängt darüber
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const Inst& i)
+			{
+				const float weit = 0.8f * Ausladung(i.mesh) * i.scale;
+				if (weit < 0.25f) return false;
+				const float x = (i.pos.x - gr.g.origin.x) / gr.g.cell, z = (i.pos.z - gr.g.origin.z) / gr.g.cell;
+				return gr.Inside(x, z) && w.Habitat.StreamEdge[gr.Column(x, z)] * gr.g.cell < weit && gr.Height(x, z) < w.Habitat.DecoBodies.back().center.y + 8.0f;
+			}), out.end());
 	}
 
 	namespace
@@ -634,17 +652,14 @@ namespace Deko
 			// ---- gesetzte große Pflanzen: Platz am Stamm, Abstand zur Scheibe (die Zweigspitzen drückt das Material zurück)
 			struct Big { int mesh; float x, y, scale, room, edge; };
 			static const Big Bigs[] = {
-				{ KieferA, -8.0f, 4.3f, 1.00f, 2.5f, 14.0f }, { TanneA, 2.3f, 4.6f, 1.00f, 2.5f, 11.0f }, { KieferB, -4.9f, 5.2f, 1.00f, 2.0f, 8.0f },
-				{ WedelA, -9.0f, 2.0f, 1.00f, 1.5f, 11.0f }, { WedelB, -2.6f, 5.1f, 0.90f, 1.5f, 10.0f }, { WedelC, 0.0f, 4.8f, 0.85f, 1.5f, 11.0f },
-				{ WedelA, 3.7f, 5.0f, 0.80f, 1.5f, 10.0f }, { WedelB, 9.4f, 1.9f, 0.45f, 1.5f, 6.0f }, { WedelC, -7.2f, 5.3f, 0.92f, 1.5f, 9.0f },
-				{ WedelA, 9.0f, -2.9f, 0.70f, 1.5f, 9.0f },
-				{ HalmE, 0.9f, 5.2f, 1.10f, 1.5f, 6.0f }, { HalmE, 3.6f, 5.3f, 0.95f, 1.5f, 6.0f }, { HalmD, -5.9f, 5.4f, 1.15f, 1.5f, 6.0f },
-				{ HalmD, -9.3f, -1.0f, 0.90f, 1.5f, 6.0f }, { HalmD, 9.3f, -1.2f, 0.95f, 1.5f, 6.0f }, { HalmE, -1.0f, 5.3f, 0.90f, 1.5f, 6.0f },
-				{ HalmD, 4.4f, 5.5f, 1.00f, 1.5f, 6.0f },
-				// Immergrün: der einzige Farbtupfer, eine Gruppe hinter der Mitte (der Bach bleibt frei), ein kleines Echo am Fels
-				{ ImmergruenC, 3.2f, 1.0f, 0.90f, 1.2f, 7.0f }, { ImmergruenB, 3.9f, 1.9f, 0.80f, 1.2f, 7.0f }, { ImmergruenA, 2.6f, 2.0f, 0.85f, 1.0f, 6.0f },
-				{ ImmergruenB, -6.9f, 0.2f, 0.75f, 1.0f, 6.0f }, { ImmergruenC, 2.6f, 4.2f, 0.85f, 1.2f, 6.0f },
-				{ WedelB, 2.4f, 5.4f, 1.05f, 1.5f, 8.0f }, { WedelA, -5.2f, 5.6f, 0.95f, 1.5f, 8.0f } };
+				// Farn und hohe Halme stehen hinten und an den Seiten, vorn und in der Mitte bleibt der Blick frei. Echte Größen: ein Wedel misst
+				// 6 bis 8 cm, ein Halm ist so lang wie der Boden tief ist. Keine Bäumchen und keine Blüten, sie machten daraus ein Modell
+				{ WedelA, -8.6f, 4.2f, 1.75f, 1.5f, 8.0f }, { WedelB, -5.6f, 5.3f, 1.45f, 1.5f, 6.0f }, { WedelC, 2.2f, 5.2f, 1.55f, 1.5f, 6.0f }, { WedelA, 8.9f, 4.3f, 1.50f, 1.5f, 8.0f },
+				{ WedelB, 9.3f, 0.6f, 0.95f, 1.5f, 6.0f }, { WedelC, -9.4f, 0.4f, 1.00f, 1.5f, 6.0f },
+				{ HalmE, 0.9f, 5.2f, 1.90f, 1.5f, 5.0f }, { HalmE, 3.8f, 5.3f, 1.60f, 1.5f, 5.0f }, { HalmD, -6.8f, 5.2f, 2.00f, 1.5f, 5.0f },
+				{ HalmD, -9.3f, 2.2f, 1.70f, 1.5f, 5.0f }, { HalmD, 9.3f, 2.4f, 1.60f, 1.5f, 5.0f }, { HalmE, -1.6f, 5.4f, 1.70f, 1.5f, 5.0f },
+				{ HalmD, 5.6f, 5.5f, 1.80f, 1.5f, 5.0f }, { HalmA, -9.2f, -2.6f, 1.50f, 1.5f, 5.0f }, { HalmC, 9.3f, -2.4f, 1.40f, 1.5f, 5.0f },
+				{ KrautA, -4.2f, 3.4f, 1.10f, 2.5f, 6.0f }, { KrautC, 3.4f, 3.0f, 1.25f, 2.5f, 6.0f }, { KrautD, -7.8f, 0.8f, 1.00f, 2.5f, 6.0f }, { KrautB, 4.6f, 4.2f, 1.30f, 2.5f, 6.0f } };
 			{
 				Rng rng{ 2412u };
 				for (const Big& b : Bigs)
@@ -652,21 +667,21 @@ namespace Deko
 					const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 					float2 at;
 					if (!Spot(At(b.x, b.y), b.room, b.edge, at)) continue;
-					if (b.mesh <= TanneA) trees.push_back(at);
-					Put(b.mesh, at.x, at.y, r1 * TwoPi, b.scale, r2, b.mesh <= TanneA ? 3.0f : 1.4f * b.scale, 0.07f * r3, r4 * TwoPi, 0.03f);
+					if (b.mesh >= WedelA && b.mesh <= WedelC) trees.push_back(at);
+					Put(b.mesh, at.x, at.y, r1 * TwoPi, b.scale, r2, 1.4f * b.scale, 0.07f * r3, r4 * TwoPi, 0.03f);
 				}
 			}
 
 			// ---- Grasnarbe: Büschel mit Lücken, zur Mitte hin auslaufend
 			{
 				Rng rng{ 40713u };
-				const int Most = 3000, count = m::min(Most, (int)(1500.0f * m::max(0.0f, grass)));
+				const int Most = 2400, count = m::min(Most, (int)(1200.0f * m::max(0.0f, grass)));
 				for (int i = 0; i < count; i++)
 				{
 					const float x = rng.Range(-9.7f, 9.7f), y = rng.Range(-5.8f, 5.8f);
 					const float r1 = rng.Next(), kind = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next(), r6 = rng.Next();
 					const float mx = (x + 0.3f) / 6.4f, my = (y + 2.4f) / 4.6f;
-					const float want = (std::sqrt(mx * mx + my * my) - 0.85f) * 2.2f + 1.3f * AntSim::noise::cnoise(float2(x * 0.55f + 4.2f, y * 0.55f));
+					const float want = (std::sqrt(mx * mx + my * my) - 0.85f) * 2.2f - 0.9f + 1.5f * Bestand::Gras(float2(x, y)); // Horste laufen in die Landschaft weiter
 					if (r1 > want) continue;
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
@@ -678,11 +693,10 @@ namespace Deko
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
 					{
-						mesh = GrasA + (int)(r2 * 7.999f); scale = (0.75f + 0.45f * r3) * (front ? 0.65f : 1.0f); room = 3.0f; height = 0.7f;
+						mesh = GrasA + (int)(r2 * 7.999f); scale = (1.05f + 1.10f * r3) * (front ? 0.6f : y < -1.5f ? 0.75f : 1.0f); room = 1.6f; height = 0.7f;
 					}
-					else if (kind < 0.86f) { mesh = HalmA + (int)(r2 * 2.999f); scale = 0.65f + 0.45f * r3; room = 3.5f; height = 1.0f; }
-					else if (kind < 0.95f) { mesh = KrautA + (int)(r2 * 4.999f); scale = 0.55f + 0.50f * r3; room = 6.0f; height = 0.5f; }
-					else { mesh = LoewenzahnA + (int)(r2 * 1.999f); scale = 0.70f + 0.45f * r3; room = 5.0f; height = 0.35f; }
+					else if (kind < 0.86f) { mesh = HalmA + (int)(r2 * 2.999f); scale = 0.95f + 0.75f * r3; room = 1.8f; height = 1.0f; }
+					else { mesh = KrautA + (int)(r2 * 4.999f); scale = 0.60f + 0.60f * r3; room = 4.0f; height = 0.5f; }
 					if (gr.Edge(at.x, at.y) < room * scale) continue;
 					Put(mesh, at.x, at.y, r4 * TwoPi, scale, r5, height * scale, 0.20f * r6, r2 * 97.0f, 0.03f);
 				}
@@ -707,6 +721,46 @@ namespace Deko
 					if (r2 < 0.20f + 0.45f * patch) Put(MoosA + (int)(r3 * 3.999f), at.x, at.y, r4 * TwoPi, 0.16f + 0.20f * r5, 0.25f + 0.5f * r1, 0.12f, 0.10f * r5, r4 * 31.0f, 0.02f);
 					else if (r2 > 0.95f) Put(KrautA + (int)(r3 * 4.999f), at.x, at.y, r4 * TwoPi, 0.22f + 0.18f * r5, r1, 0.3f, 0.10f, r4 * 31.0f, 0.02f);
 					else Put(GrasA + (int)(r3 * 7.999f), at.x, at.y, r4 * TwoPi, 0.26f + 0.34f * r5 * r5 + 0.10f * r1, r1, 0.4f, 0.32f * r5, -1.5708f + 1.2f * (r4 - 0.5f), 0.03f);
+				}
+			}
+
+			// ---- Waldboden wie draußen: Laubstreu und einzelne Buchenblätter in echter Größe, Moosmatten nach derselben Karte wie die
+			// Landschaft ringsum. Rund um das Nest bleibt die Erde offen, dort soll man graben und laufen sehen (eigene Zufallsfolge)
+			{
+				Rng lr{ 77317u };
+				auto Offen = [&](float x, float z) { return m::saturate((Nest(x, z) - 30.0f) / 30.0f); };
+				for (int i = 0; i < 260; i++)
+				{
+					const float2 at = gr.At(lr.Next(), lr.Next());
+					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
+					const float x = at.x, z = at.y;
+					const float3 q = gr.World(x, 0.0f, z);
+					const float offen = Offen(x, z), s = m::min(0.32f + 0.40f * r2, 0.02f * (Nest(x, z) - 26.0f));
+					if (r1 > 0.62f * offen * Bestand::Laub(float2(q.x, q.z)) || s < 0.28f) continue;
+					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 37.0f * s) continue; // nichts hängt als Blech über die Kante
+					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
+				}
+				for (int i = 0; i < 300; i++)
+				{
+					const float2 at = gr.At(lr.Next(), lr.Next());
+					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
+					const float x = at.x, z = at.y;
+					const float3 q = gr.World(x, 0.0f, z);
+					const float s = 0.50f + 0.60f * r2;
+					if (r1 > 0.45f * Offen(x, z) * (0.25f + 0.75f * Bestand::Laub(float2(q.x, q.z)))) continue;
+					if (Shore(x, z) < 6.0f || Dish(x, z) < 10.0f || Stem(x, z) < 8.0f || !gr.Free(x, z, 3.0f) || gr.Edge(x, z) < 5.0f) continue;
+					Put(FalllaubA + (int)(r3 * 15.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.30f * r5, r4 * 31.0f, -0.04f - 0.12f * r2);
+				}
+				for (int i = 0; i < 2600; i++)
+				{
+					const float2 at = gr.At(lr.Next(), lr.Next());
+					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
+					const float x = at.x, z = at.y;
+					const float3 q = gr.World(x, 0.0f, z);
+					const float dicht = Bestand::Moos(float2(q.x, q.z)) * m::saturate((Nest(x, z) - 24.0f) / 14.0f);
+					if (r1 > dicht || Shore(x, z) < 2.0f || Dish(x, z) < 6.0f || Stem(x, z) < 5.0f || !gr.Free(x, z, 1.0f)) continue;
+					const float s = (0.30f + 0.35f * r2) * (0.55f + 0.55f * dicht);
+					Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.14f * r5, r4 * 31.0f, 0.04f * s);
 				}
 			}
 
@@ -739,7 +793,7 @@ namespace Deko
 						else
 						{
 							if (nest < 24.0f) continue;
-							mesh = LaubA + (int)(r2 * 3.999f); s = 0.35f + 0.30f * r3; room = 5.0f * s; height = 0.08f; sink = -0.015f;
+							mesh = FalllaubA + (int)(r2 * 15.999f); s = 0.45f + 0.35f * r3; room = 2.5f; height = 0.3f; sink = -0.03f;
 						}
 						if (!gr.Free(x, z, room) || gr.Edge(x, z) < 7.0f * s) continue;
 						Put(mesh, x, z, r4 * TwoPi, s, r5, height, mesh >= SplittA && mesh <= SplittE ? 0.5f * r5 : 0.0f, r1 * 77.0f, sink);
@@ -831,7 +885,7 @@ namespace Deko
 					if (r1 > want * m::saturate((nest - 20.0f) / 14.0f)) continue;
 					int mesh; float s, room, sink, height = 0.03f;
 					if (kind < 0.30f + 0.50f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }
-					else if (kind < 0.74f + 0.10f * tree) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.12f + 0.55f * r3 * r3; room = 5.0f * s; sink = 0.05f * s * r5 - 0.03f; height = 0.05f; } // liegt auf den Krümeln, manche halb eingesunken
+					else if (kind < 0.74f + 0.10f * tree) { mesh = r2 < 0.5f ? RindenkruemelA : RindenkruemelB; s = 0.10f + 0.45f * r3 * r3; room = 5.0f * s; sink = 0.03f * s; height = 0.05f; }
 					else if (kind < 0.94f) { mesh = r2 < 0.5f ? RindenkruemelA : RindenkruemelB; s = 0.08f + 0.34f * r3 * r3; room = 5.0f * s; sink = 0.02f * s; }
 					else { mesh = ZweigC; s = 0.18f + 0.35f * r3; room = 9.5f * s; sink = m::max(0.0f, 0.195f * s - 0.035f); }
 					if (!gr.Free(x, z, m::min(room, 3.5f)) || gr.Edge(x, z) < room + 0.3f) continue;

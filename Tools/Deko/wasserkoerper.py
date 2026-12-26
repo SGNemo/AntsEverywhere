@@ -75,7 +75,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     s = np.minimum(np.where(np.isfinite(s), s, 9), ort[:, 2])
     feld = np.zeros(dim)
     # Wasser rundet sich: unterhalb von einem Viertel Füllung reißt es, darüber steht es prall
-    feld[tuple(idx.T)] = np.clip(wasser[tuple(idx.T)] / .55, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
+    feld[tuple(idx.T)] = np.clip(wasser[tuple(idx.T)] / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
     feld = nd.gaussian_filter(feld, .8)
     v, f, _, _ = marching_cubes(feld, .5, mask=nd.binary_erosion(nah, iterations=2))
     me = bpy.data.meshes.new("koerper")
@@ -89,7 +89,9 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     e = np.r_[f[:, :2], f[:, 1:]]
     _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v), len(v))), directed=False)
     zahl = np.bincount(lab[f[:, 0]], minlength=lab.max() + 1)
-    f = f[zahl[lab[f[:, 0]]] > 260]
+    frei = np.bincount(lab, weights=np.where(np.isfinite(sv), sv, 9)) / np.maximum(np.bincount(lab), 1) > .05   # Tropfen in der Luft bleiben, Kleckse am Fels nicht
+    k = lab[f[:, 0]]
+    f = f[(zahl[k] > 5000) | (frei[k] & (zahl[k] > 260))]
     b, inv = np.unique(f, return_inverse=True)
     me = bpy.data.meshes.new("k2"); me.from_pydata(vv[b].tolist(), [], inv.reshape(-1, 3).tolist()); o.data = me
     if len(f) > dreiecke:
@@ -130,4 +132,4 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     fuss = np.clip(1 - (v[:, 2] + .02) / .35, 0, 1)
     rand = np.clip((np.minimum(s, v[:, 2] + .012) + .002) / .012, 0, 1)
     print("  Körper", len(f), "Dreiecke, dick im Mittel %.3f, 90%% %.3f" % (dicke[s > 0].mean(), np.percentile(dicke, 90)))
-    return v, f, np.stack([rand, np.clip(luft, 0, 1), fuss, quer, zeit, np.clip(dicke, 0, .3)], 1), nn
+    return v, f, np.stack([rand, np.clip(luft, 0, 1) * np.clip((v[:, 2] - .005) / .07, 0, 1), fuss, quer, zeit, np.clip(dicke, 0, .3)], 1), nn

@@ -4,6 +4,7 @@
 #include "Deko/BachForm.h"
 #include "Deko/Bruch.h"
 #include "Deko/DekoLayout.h"
+#include "Deko/Erdwand.h"
 #include "Deko/Umland.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -247,6 +248,7 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 			}
 		}
 		WindNow = -1.f;
+		bGlassOpen = false;
 	}
 
 	TArray<TArray<FTransform>> T;
@@ -438,44 +440,96 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	return false;
 }
 
+void UAntDekoComponent::AddUmlandTeil(UPrimitiveComponent* C)
+{
+	C->SetupAttachment(this);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetVisibleInRayTracing(false);          // Umgebung: für die Strahlen reicht das Rundum-Foto
+	C->bAffectDistanceFieldLighting = false;
+	C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; // Schatten stehen still, das spart jedes Bild
+	C->SetVisibility(false);
+	C->RegisterComponent();
+	UmlandTeile.Add(C);
+}
+
+int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool)
+{
+	TArray<TArray<FTransform>> T;
+	TArray<TArray<float>> Tint;
+	T.SetNum(Deko::MeshCount);
+	Tint.SetNum(Deko::MeshCount);
+	for (const Deko::Inst& Q : Inst)
+	{
+		const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
+		T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
+		Tint[Q.mesh].Add(Q.tint);
+	}
+	int32 Count = 0;
+	for (int32 i = 0; i < Deko::MeshCount; i++)
+	{
+		UInstancedStaticMeshComponent** Da = Pool.Find(i);
+		UInstancedStaticMeshComponent* C = Da ? *Da : nullptr;
+		if (T[i].Num() == 0) { if (C) C->ClearInstances(); continue; }
+		if (!C)
+		{
+			const FString Name(Deko::MeshNames[i]);
+			UStaticMesh* Mesh = LoadPart(*Name);
+			if (!Mesh) continue;
+			C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UInstancedStaticMeshComponent::StaticClass(), FName(*(FString(Prefix) + Name))), RF_Transient);
+			C->SetStaticMesh(Mesh);
+			C->NumCustomDataFloats = 1;
+			C->SetCastShadow(!Deko::IsFlat(i));
+			AddUmlandTeil(C);
+			Pool.Add(i, C);
+			for (int32 k = 0; Deko::IsLeaf(i) && k < C->GetNumMaterials(); k++)
+			{
+				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(UmlandStoffe, C, k, this);
+				if (!Mid) continue;
+				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(-1000.f, -1000.f, 0.f)); // hier draußen drückt keine Scheibe
+				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(1000.f, 1000.f, 0.f));
+				Mid->SetScalarParameterValue(TEXT("GlasR"), 0.f);
+			}
+			UmlandWind = -1.f;
+		}
+		else C->ClearInstances();
+		C->AddInstances(T[i], false);
+		for (int32 k = 0; k < Tint[i].Num(); k++) C->SetCustomDataValue(k, 0, Tint[i][k], false);
+		C->MarkRenderStateDirty();
+		Count += T[i].Num();
+	}
+	return Count;
+}
+
 void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterface* Soil, float GroundZ)
 {
 	bUmland = true;
 	UmlandWind = -1.f;
 	for (const TObjectPtr<UPrimitiveComponent>& C : UmlandTeile) if (C) C->DestroyComponent();
 	UmlandTeile.Reset();
+	UmlandStoffe.Reset();
 	for (FUmlandFeld& F : Umland) { F.Teile.Reset(); F.bShown = false; }
+	for (FWand& F : WandEnden) F = FWand();
+	WandBecken = FWand();
+	WandSeite = -1;
+	WandStand = 0;
 
 	Deko::UmlandFeld Felder[Deko::UmlandFelder];
 	Deko::BuildUmland(W, GroundZ, Felder);
 	static const TArray<FLinearColor> NoColors;
 	static const TArray<FProcMeshTangent> NoTangents;
-	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Stoffe; // über alle Felder
 	int32 Count = 0;
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
 		if (Deko::UmlandWeg(s, Deko::UmlandRechts) && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
 		const Deko::UmlandFeld& F = Felder[s];
-		auto Add = [&](UPrimitiveComponent* C)
-		{
-			C->SetupAttachment(this);
-			C->SetMobility(EComponentMobility::Movable);
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetVisibleInRayTracing(false);          // Umgebung: für die Strahlen reicht das Rundum-Foto
-			C->bAffectDistanceFieldLighting = false;
-			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; // Schatten stehen still, das spart jedes Bild
-			C->SetVisibility(false);
-			C->RegisterComponent();
-			UmlandTeile.Add(C);
-			Umland[s].Teile.Add(C);
-		};
+		const int32 Erstes = UmlandTeile.Num();
 		// ---- Boden
 		{
 			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Umland_Boden")), RF_Transient);
-			// Bei flacher Sonne warfen die einzelnen Dreiecke der Erdwand eckige schwarze Löcher auf sich selbst. Das Relief zeigen die
-			// Normalen, Schatten werfen weiter Bewuchs, Steine und die Erde im Becken
+			// Schatten werfen Bewuchs und Steine, der Boden selbst nicht: Bei flacher Sonne standen sonst eckige Dreiecke darauf
 			C->SetCastShadow(false);
-			Add(C);
+			AddUmlandTeil(C);
 			const int32 n = (int32)F.pos.size();
 			TArray<FVector> V, N;
 			TArray<FVector2D> Uv;
@@ -485,12 +539,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 			{
 				V.Add(SimSpace::ToUE(F.pos[i]));
 				N.Add(SimSpace::ToUE(F.normal[i]));
-				// wie UploadChunkMeshes: Feuchte und Füllung. Der Erdabbruch ist so feucht wie die Erde im Becken am Anfang
-				// (SoilSettings::startMoisture), sonst stünde sie als dunkleres Rechteck darin; der Boden oben ist trocken
-				// y = -1: wie die an die Scheibe gedrückte Erde im Becken färben (SAND_HLSL)
-				const double Steil = FMath::Clamp((0.75 - F.normal[i].y) / 0.4, 0.0, 1.0);
-				const double Bach = i < (int32)F.nass.size() ? F.nass[i] : 0.0; // Ufer des Bachs
-				Uv.Add(FVector2D(FMath::Max(0.45 * Steil, Bach), -Steil));
+				Uv.Add(FVector2D(i < (int32)F.nass.size() ? F.nass[i] : 0.0, 0.0)); // wie UploadChunkMeshes: Feuchte und Füllung, trocken bis auf das Ufer des Bachs
 			}
 			Tri.Reserve((int32)F.tri.size());
 			for (size_t k = 0; k + 2 < F.tri.size(); k += 3)
@@ -508,50 +557,87 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 		{
 			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Umland_Bach")), RF_Transient);
 			C->SetCastShadow(false);
-			Add(C);
+			AddUmlandTeil(C);
 			FillWater(C, F.bach, FVector(1000.0, 1000.0, 0.0)); // kein Wasserfall hier: keine Ringe, keine Blasen
 		}
 		// ---- Bewuchs und Steine
-		TArray<TArray<FTransform>> T;
-		TArray<TArray<float>> Tint;
-		T.SetNum(Deko::MeshCount);
-		Tint.SetNum(Deko::MeshCount);
-		for (const Deko::Inst& Q : F.inst)
-		{
-			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
-			T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
-			Tint[Q.mesh].Add(Q.tint);
-		}
-		for (int32 i = 0; i < Deko::MeshCount; i++)
-		{
-			if (T[i].Num() == 0) continue;
-			const FString Name(Deko::MeshNames[i]);
-			UStaticMesh* Mesh = LoadPart(*Name);
-			if (!Mesh) continue;
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UInstancedStaticMeshComponent::StaticClass(), FName(*(TEXT("Umland_") + Name))), RF_Transient);
-			C->SetStaticMesh(Mesh);
-			C->NumCustomDataFloats = 1;
-			C->SetCastShadow(!Deko::IsFlat(i));
-			Add(C);
-			C->AddInstances(T[i], false);
-			for (int32 k = 0; k < Tint[i].Num(); k++) C->SetCustomDataValue(k, 0, Tint[i][k], false);
-			C->MarkRenderStateDirty();
-			Count += T[i].Num();
-			if (!Deko::IsLeaf(i)) continue;
-			for (int32 k = 0; k < C->GetNumMaterials(); k++)
-			{
-				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(Stoffe, C, k, this);
-				if (!Mid) continue;
-				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(-1000.f, -1000.f, 0.f)); // hier draußen drückt keine Scheibe
-				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(1000.f, 1000.f, 0.f));
-				Mid->SetScalarParameterValue(TEXT("GlasR"), 0.f);
-			}
-		}
+		TMap<int32, UInstancedStaticMeshComponent*> Pool;
+		Count += PlaceUmlandInst(F.inst, TEXT("Umland_"), Pool);
+		for (int32 i = Erstes; i < UmlandTeile.Num(); i++) Umland[s].Teile.Add(UmlandTeile[i].Get());
+	}
+	for (int32 s = 0; s < 4; s++) // alle Seiten gleich beim Start, sonst ruckt es beim ersten Umrunden
+	{
+		Deko::WandNetz B;
+		Deko::BuildWandEnden(W, GroundZ, s, B);
+		ShowWand(WandEnden[s], B);
 	}
 	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Umland: %d Teile in %d Formen"), Count, UmlandTeile.Num());
 }
 
-void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMaterialInterface* Soil, float GroundZ)
+void UAntDekoComponent::ShowWand(FWand& Wand, const Deko::WandNetz& B)
+{
+	if (!Wand.Netz)
+	{
+		Wand.Netz = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Erdwand")), RF_Transient);
+		AddUmlandTeil(Wand.Netz);
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Erdwand.M_Erdwand"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			Wand.Netz->SetMaterial(0, M);
+	}
+	const int32 n = (int32)B.pos.size();
+	TArray<FVector> V, N;
+	TArray<FVector2D> Uv;
+	TArray<FProcMeshTangent> Tan;
+	TArray<int32> Tri;
+	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
+	for (int32 i = 0; i < n; i++)
+	{
+		const AntSim::float3 q = B.normal[i];
+		V.Add(SimSpace::ToUE(B.pos[i]));
+		N.Add(SimSpace::ToUE(q));
+		Uv.Add(FVector2D(B.uv[i].x, B.uv[i].y));
+		// Das Bild läuft von außen gesehen nach rechts und nach unten
+		const FVector Rechts = SimSpace::ToUE(AntSim::float3(-q.z, 0.f, q.x)).GetSafeNormal();
+		Tan.Add(FProcMeshTangent(Rechts, FVector::CrossProduct(N[i], Rechts).Z > 0.0));
+	}
+	for (const int k : B.tri) Tri.Add(k);
+	// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale. Alle Dreiecke haben denselben Drehsinn: einmal an der Summe messen, nicht je Dreieck (schmale Krümelkanten kippen)
+	double Gegen = 0.0;
+	for (int32 k = 0; k + 2 < Tri.Num(); k += 3 * 97)
+		Gegen += FVector::DotProduct(FVector::CrossProduct(V[Tri[k + 1]] - V[Tri[k]], V[Tri[k + 2]] - V[Tri[k]]), N[Tri[k]]);
+	if (Gegen > 0.0) for (int32 k = 0; k + 2 < Tri.Num(); k += 3) Swap(Tri[k + 1], Tri[k + 2]);
+	static const TArray<FLinearColor> NoColors;
+	Wand.Netz->ClearAllMeshSections();
+	if (Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, Tan, false);
+	PlaceUmlandInst(B.inst, TEXT("Erdwand_"), Wand.Teile);
+	Wand.bGebaut = true;
+}
+
+void UAntDekoComponent::ShowWandTeile(FWand& Wand, bool bShow)
+{
+	Wand.bShown = bShow;
+	if (Wand.Netz) Wand.Netz->SetVisibility(bShow);
+	for (const TPair<int32, UInstancedStaticMeshComponent*>& P : Wand.Teile) if (P.Value) P.Value->SetVisibility(bShow);
+}
+
+void UAntDekoComponent::UpdateWand(const AntSim::SimWorld& W, const AntSim::CutInfo& Cut, int32 Seite, float GroundZ)
+{
+	for (int32 s = 0; s < 4; s++) if (WandEnden[s].bGebaut && WandEnden[s].bShown != (s == Seite)) ShowWandTeile(WandEnden[s], s == Seite);
+	if (Seite < 0) { if (WandBecken.bShown) ShowWandTeile(WandBecken, false); return; }
+
+	// Das Stück vor dem Becken folgt der Erde dahinter: ab und zu nachsehen, neu bauen nur, wenn sich an der Scheibe etwas getan hat
+	const double Now = FPlatformTime::Seconds();
+	if (Seite != WandSeite || Now >= WandNext)
+	{
+		if (Seite != WandSeite) WandStand = 0;
+		WandSeite = Seite;
+		WandNext = Now + 0.8;
+		Deko::WandNetz B;
+		if (Deko::BuildWandBecken(W, Cut, GroundZ, Seite, WandStand, B)) { ShowWand(WandBecken, B); WandBecken.bShown = false; }
+	}
+	if (!WandBecken.bShown) ShowWandTeile(WandBecken, true);
+}
+
+void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, const AntSim::CutInfo& Cut, bool bShow, UMaterialInterface* Soil, float GroundZ)
 {
 	const bool bOn = bShow && CVarAntUmland.GetValueOnGameThread() != 0 && W.Soil.Grid.size.x > 0;
 	if (bOn && !bUmland) BuildUmland(W, Soil, GroundZ);
@@ -561,6 +647,23 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMat
 	{
 		const AntSim::float3 Cam = SimSpace::ToSim(GetComponentTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
 		Weg = Deko::UmlandSeiteVon(W.Soil.Grid, Cam.x, Cam.z);
+	}
+	UpdateWand(W, Cut, bOn ? Weg : -1, GroundZ);
+	// Ohne Scheiben dürfen Halme und Farn aus dem Becken über die Kante hängen (nicht, wo ein zweites Becken daneben steht)
+	const bool bFrei = bOn && !W.Soil.Grid.Connected();
+	if (bFrei != bGlassOpen)
+	{
+		bGlassOpen = bFrei;
+		const AntSim::GridInfo q = W.Soil.Grid;
+		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z)), Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
+		for (const TObjectPtr<UMeshComponent>& C : Leaves)
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k)))
+				{
+					Mid->SetVectorParameterValue(TEXT("GlasMin"), bFrei ? FLinearColor(-1000.f, -1000.f, 0.f) : FLinearColor(Lo.X, Lo.Y, 0.f));
+					Mid->SetVectorParameterValue(TEXT("GlasMax"), bFrei ? FLinearColor(1000.f, 1000.f, 0.f) : FLinearColor(Hi.X, Hi.Y, 0.f));
+					Mid->SetScalarParameterValue(TEXT("GlasR"), !bFrei && q.Round() ? q.roundR * q.cell : 0.f);
+				}
 	}
 	const float Wind = FMath::Clamp(CVarAntWind.GetValueOnGameThread(), 0.f, 3.f);
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
@@ -572,10 +675,8 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMat
 			F.bShown = bNow;
 			for (UPrimitiveComponent* C : F.Teile) if (C) C->SetVisibility(bNow);
 		}
-		if (!bOn || Wind == UmlandWind) continue;
-		for (UPrimitiveComponent* C : F.Teile)
-			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
-				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k))) Mid->SetScalarParameterValue(TEXT("Wind"), Wind);
 	}
-	if (bOn) UmlandWind = Wind;
+	if (!bOn || Wind == UmlandWind) return;
+	UmlandWind = Wind;
+	for (const TPair<UMaterialInterface*, UMaterialInstanceDynamic*>& P : UmlandStoffe) if (P.Value) P.Value->SetScalarParameterValue(TEXT("Wind"), Wind);
 }

@@ -23,6 +23,9 @@ TINT = {
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
     "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
     "laub": ((0.48, 0.45, 0.35), (1.16, 1.08, 0.84), 0.85, 0.0),
+    "streu1": ((0.80, 0.78, 0.74), (1.12, 1.08, 1.00), 1.0, 0.0),
+    "streu2": ((0.72, 0.70, 0.66), (1.05, 1.00, 0.92), 1.0, 0.0),
+    "wurzel": ((0.55, 0.50, 0.45), (1.10, 1.00, 0.88), 1.0, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
     "klee": ((0.62, 0.74, 0.70), (0.98, 1.00, 0.90), 0.88, 0.30),
@@ -31,7 +34,7 @@ TINT = {
     "stiel": ((0.80, 0.86, 0.84), (1.02, 1.02, 0.95), 0.88, 0.20),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
-SETS = ("rinde", "zweig", "stiel") + LEAF
+SETS = ("rinde", "zweig", "stiel", "streu1", "streu2", "wurzel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 # Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
 PFLANZE = {
@@ -41,6 +44,7 @@ PFLANZE = {
     "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
+    "falllaub": (((0.62, 0.58, 0.52), (1.12, 1.08, 0.98), 1.0, 0.0), 0.45, 0.0, 0.012),   # trocken, liegt still
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -51,7 +55,7 @@ PFLANZE = {
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
 WEG = {"halm": 2.2, "gras": 2.2, "wedel": 2.2, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6}
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.3}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -286,11 +290,11 @@ g *= 0.060 + 0.105 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fen
 float fern = 9.0;
 for (int ri = 0; ri < 4; ri++)
 {
-	float2 herd = Fall.xy + (ri == 0 ? float2(-0.10, -0.85) : ri == 1 ? float2(-0.06, -0.38) : ri == 2 ? float2(-0.05, 0.42) : float2(-0.12, 0.72));
+	float2 herd = Fall.xy + (ri == 0 ? float2(0.05, -0.76) : ri == 1 ? float2(0.07, -0.37) : ri == 2 ? float2(-0.05, 0.34) : float2(-0.08, 0.72));
 	float2 weg2 = P.xy - herd;
 	float l2 = max(length(weg2), 0.02), dick2 = l2 * (1.0 + 0.10 * sin(3.0 * atan2(weg2.y, weg2.x) + 2.0 * float(ri)));
 	fern = min(fern, l2);
-	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.16 * exp(-l2 / 0.55) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.13 * exp(-l2 / 1.1));
+	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.30 * exp(-l2 / 0.45) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.20 * exp(-l2 / 1.0));
 }
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
 n = normalize(n + float3(-g, 0.0));
@@ -362,7 +366,7 @@ Rough = 0.025;
 // zusammen, weiter weg treiben einzelne und platzen.
 float buch = 0.5 + 0.5 * sin(P.y * 11.0 + 2.0 * sin(P.x * 7.0 + Zeit * 0.7)) * sin(P.x * 13.0 - Zeit * 0.9 + 1.7 * sin(P.y * 5.0));
 fern *= 0.65 + 0.85 * buch;
-float viel = 0.95 * exp(-fern * fern / 0.030) + 0.16 * exp(-fern / 0.34);
+float viel = 0.95 * exp(-fern * fern / 0.030) + 0.07 * exp(-fern / 0.30);
 if (viel > 0.004)
 {
 	for (int bi = 0; bi < 18; bi++)
@@ -377,8 +381,10 @@ if (viel > 0.004)
 		float bl = dot(bd, bd);
 		if (bl > 1.0 || leben > 0.96) continue;
 		float saum = smoothstep(0.50, 0.97, bl);
-		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.42 * saum * smoothstep(1.0, 0.97, bl));
+		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.28 * saum * smoothstep(1.0, 0.97, bl));
 		NormalWS = normalize(float3(bd * 0.85, sqrt(max(1.0 - 0.72 * bl, 0.05))));
+		float2 fleck = bd - float2(-0.38, 0.26); // Fenster zum Himmel auf der Kuppe
+		bild += 0.55 * exp(-dot(fleck, fleck) / 0.018);
 	}
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
@@ -1398,7 +1404,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "streu1", "streu2", "wurzel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
