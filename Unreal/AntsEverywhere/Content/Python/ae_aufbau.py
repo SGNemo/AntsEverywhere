@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 117  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 119  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -423,6 +423,8 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 	gm = smoothstep(0.15, 0.7, gt) * step(-0.3, gd);
 	// Im Rahmen der Wand gerechnet: x läuft daran entlang, y in die Erde hinein, z nach unten. Wie oben 13 Richtungen
 	float3 gHin = gQuer ? float3(Grube < 0.5 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, Grube < 1.5 ? 1.0 : -1.0, 0.0);
+	bool gSpiegel = Grube > 0.5 && Grube < 2.5;           // links und hinten läuft das Bild andersherum (BildOrt in Erdwand.cpp)
+	if (gSpiegel) { gx = -gx; gu = -gu; }
 	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 0.0 : Grube < 2.5 ? 34.0 : 17.0), gd, gt), e1 = float3(dot(d1, gu), dot(d1, gHin), -d1.z), e2 = float3(dot(d2, gu), dot(d2, gHin), -d2.z), e3 = cross(e1, e2), gpx = ddx(gp), gpy = ddy(gp);
 	float gBest = 0.0, gSumme = 0.0;
 	for (int g1 = 14; g1 < 27; g1++) { float3 r0 = normalize(float3(g1 % 3 - 1, (g1 / 3) % 3 - 1, g1 / 9 - 1)); gBest = max(gBest, TREU(r0, e1, e2, e3)); }
@@ -615,13 +617,37 @@ def sand_material(tex):
 
 
 ERDWAND_HLSL = r"""
-// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm und liegt flach auf der Wand:
-// an Überhängen und Kanten zieht es sich, und ganz nah wird es weich. Darum liegen darüber dieselben Krümelfotos wie auf der Erde
-// im Becken, dreiseitig in Weltmaßen (5 cm und 1,144 cm groß, beide farblos mit mittlerer Helligkeit 0,245).
-float3 n = normalize(N), w = pow(abs(n), float3(4.0, 4.0, 4.0));
+// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Gerade von vorn aufgelegt zöge sich das Bild an jeder Kante und in
+// jedem Loch zu Schlieren. Darum läuft es dort um die Ecke weiter: Steht (Überstand in cm) kommt an der Seite zur Bildstelle dazu,
+// oben und unten an einem Brocken ebenso. Hang = Steigung nach rechts und nach unten im Bild, T = Bildrichtung rechts.
+// Ganz nah liegen darüber dieselben Krümelfotos wie auf der Erde im Becken, dreiseitig in Weltmaßen (5 cm und 1,144 cm groß, beide
+// farblos mit mittlerer Helligkeit 0,245).
+float3 A = normalize(float3(N.xy, 1e-4)), R = normalize(float3(T.xy, 0.0)), U = float3(0.0, 0.0, -1.0);
+float3 n = normalize(A - R * Hang1.x - U * Hang1.y);
+float3 g3 = abs(float3(dot(n, A), dot(n, R), n.z)); g3 *= g3; g3 = g3 * g3;       // vorn, seitlich, oben und unten
+g3 = max(g3 / (g3.x + g3.y + g3.z) - 0.04, 0.0); g3 /= g3.x + g3.y + g3.z;
+float2 kx = float2(sign(Hang1.x) * Steht / 64.0, 0.0), ky = float2(0.0, sign(Hang1.y) * Steht / 48.0);
+float3 c = Farbe * g3.x, fug = float3(Arh.rg, 0.0) * g3.x, mikro = float3(0.0, 0.0, 0.0);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+float2 ux = ddx(UV), uy = ddy(UV), hs = float2(ddx(Steht), ddy(Steht));
+#define SEITE(gew, k, X, Y) \
+	BRANCH if (gew > 0.0) \
+	{ \
+		float2 uv2 = float2(UV.x + k.x, abs(UV.y + k.y)), rs = sign(k) / float2(64.0, 48.0), dx2 = ux + rs * hs.x, dy2 = uy + rs * hs.y; \
+		c += gew * Bild.SampleGrad(BildSampler, uv2, dx2, dy2).rgb; \
+		fug += gew * float3(BildA.SampleGrad(BildASampler, uv2, dx2, dy2).rg, 0.0); \
+		float2 m2 = (BildN.SampleGrad(BildNSampler, uv2, dx2, dy2).xy - Texture2DSampleLevel(BildN, BildNSampler, uv2, 5.0).xy) * 2.0; \
+		mikro += gew * (X * m2.x + Y * m2.y); \
+	}
+SEITE(g3.y, kx, (A * sign(Hang1.x)), U)
+SEITE(g3.z, ky, R, (A * sign(Hang1.y)))
+#undef SEITE
+#else
+c = Farbe; fug = float3(Arh.rg, 0.0);
+#endif
+float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
 w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
 float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
-float zug = smoothstep(0.90, 0.55, max(abs(n.x), abs(n.y)));             // wie stark das Bild hier verzogen ist
 float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
 float lq = max(log2(px * 4096.0 / 5.0) - 0.5, 0.0), lz = max(log2(px * 2048.0 / 1.144) - 0.5, 0.0);
 float grob = 0.0, fein = 0.0;
@@ -637,12 +663,12 @@ LAGE(w.x, q.yz, z.yz, float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.y, q.xz, z.xz, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
 #undef LAGE
-float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = max(zug, 0.75 * nah);
-float3 ton = Texture2DSampleLevel(Bild, BildSampler, UV, 5.0).rgb;        // nur die Tönung der Schicht
-float3 c = lerp(Farbe, ton, 0.92 * zug) * lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
-Hang = normalize(normalize(lerp(Relief, n, 0.85 * zug)) + (g - n * dot(g, n)) * 0.9 * stark);
-Schatten = lerp(Arh.r, 1.0, zug) * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
-Rau = lerp(max(Arh.g, 0.80), 0.92, stark);
+float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = 0.75 * nah;
+c *= lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
+float3 rel = normalize(lerp(n, Relief, max(g3.x, 0.25)));
+Hang = normalize(rel + mikro + (g - n * dot(g, n)) * 0.9 * stark);
+Schatten = fug.r * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
+Rau = lerp(max(fug.g, 0.80), 0.92, stark);
 return c * lerp(0.75, 1.0, Schatten);
 """
 
@@ -654,6 +680,15 @@ def erdwand_material(tex):
     m.set_editor_property("tangent_space_normal", False)
     S = unreal.MaterialSamplerType
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 0)
+
+    def kanal(nr, y):
+        e = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, y)
+        e.set_editor_property("coordinate_index", nr)
+        return e
+    steht = expr(m, unreal.MaterialExpressionComponentMask, -1100, 550)
+    for k in "rgba":
+        steht.set_editor_property(k, k == "r")
+    MEL.connect_material_expressions(kanal(2, 650), "", steht, "")
 
     def bild(t, art, y, name):
         e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
@@ -672,8 +707,10 @@ def erdwand_material(tex):
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     ein = (("Farbe", bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe"), "RGB"), ("Relief", welt, ""), ("Arh", bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit"), "RGB"),
-           ("UV", uv, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""), ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""),
-           ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Toenung"), ""),
+           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
+           ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""), ("T", expr(m, unreal.MaterialExpressionVertexTangentWS, -1000, 650), ""),
+           ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Farbe_Seite"), ""),
+           ("BildN", tex_object(m, tex["wandN"], S.SAMPLERTYPE_NORMAL, -1000, 850, "Relief_Seite"), ""), ("BildA", tex_object(m, tex["wandARH"], S.SAMPLERTYPE_MASKS, -1000, 1000, "Schatten_Seite"), ""),
            ("DetA", tex_object(m, tex["detA"], S.SAMPLERTYPE_COLOR, -800, 1000, "Koerner_Farbe"), ""), ("DetN", tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1150, "Koerner_Relief"), ""),
            ("FeinA", tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 1300, "Fein_Farbe"), ""), ("FeinN", tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1450, "Fein_Relief"), ""))
     cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ein])

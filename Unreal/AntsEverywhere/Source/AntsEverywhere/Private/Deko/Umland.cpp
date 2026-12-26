@@ -276,7 +276,7 @@ namespace Deko
 				const bool halm = a < 0.30f && ab > 1.2f;
 				const float hoch = 0.62f + 0.38f * Weich(1.0f, 9.0f, ab);      // zum Becken hin niedriger, dort soll man hineinsehen
 				const float gross = halm ? hoch * (1.3f + 1.5f * g1) : hoch * (1.6f + 1.9f * g1) * (0.7f + 0.4f * dicht);
-				if (!Frei2(p, 0.25f)) continue;
+				if (!Frei2(p, halm ? 0.8f : 0.25f)) continue;
 				Setzen(halm ? HalmA + (int)(b * 4.999f) : GrasA + (int)(b * 7.999f), u, d, gross, 0.26f, 0.03f);
 			}
 			for (int k = 0, n = Anzahl(1500, 0.4f, Weit - 4.0f); k < n; k++) // niedrige Kräuter zwischen Laub und Moos
@@ -287,8 +287,21 @@ namespace Deko
 				if (c1 > Bestand::Kraut(p) || !Frei2(p, 0.4f)) continue;
 				Setzen(KrautA + (int)(b * 4.999f), u, d, m::min(0.8f + 1.0f * a, (ab + 0.6f) / 0.9f), 0.2f, 0.03f);
 			}
+			// Wo weder Laub noch Moos liegt: Nadeln, Rinde, Blattstücke und Steinchen, sonst bleibt glatte Erde stehen (vor allem nah am Becken)
+			for (int k = 0, n = Anzahl(7000, 0.2f, 22.0f); k < n; k++)
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
+				if (!Ort(0.2f, 22.0f, 0.5f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				const float haufen = m::saturate(0.55f + 1.2f * AntSim::noise::cnoise(p * 0.75f + 17.0f));
+				if (c1 > (m::saturate(1.15f - Bestand::Laub(p) - Bestand::Moos(p)) * 0.95f + 0.05f) * haufen || !Frei2(p, 0.05f)) continue;
+				if (a < 0.42f) { if (ab > 0.7f) Setzen(NadelA + (int)(b * 1.999f), u, d, 0.6f + 0.6f * g1, 0.10f, 0.0f); }
+				else if (a < 0.80f) Setzen(RindenkruemelA + (int)(b * 1.999f), u, d, 0.10f + 0.50f * g1 * g1, 0.25f, 0.03f);
+				else if (a < 0.90f) Setzen(SplittA + (int)(b * 4.999f), u, d, 0.07f + 0.25f * g1 * g1 * g1, 0.35f, 0.08f);
+				else if (ab > 1.2f) Setzen(StreuA + 4 + (int)(b * 3.999f), u, d, 0.28f + 0.16f * g1, 0.05f, 0.05f);
+			}
 			// Humus zwischen dem Laub: gleicher Krümelboden wie im Becken
-			for (int k = 0, n = Anzahl(2600, 0.3f, 14.0f); k < n; k++)
+			for (int k = 0, n = Anzahl(3600, 0.3f, 14.0f); k < n; k++)
 			{
 				const float b = z.Next();
 				if (!Ort(0.3f, 14.0f, 0.4f)) continue;
