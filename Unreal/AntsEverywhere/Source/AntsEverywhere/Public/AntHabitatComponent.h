@@ -112,6 +112,7 @@ private:
 	void UpdateFill(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
 	float RoomDim = 1.f;
+	float SunAngle = 0.f; // Halbschatten der Sonne aus der Szene (Grad), 0 = noch nicht gelesen
 	/// Umgebung wechseln: false = Zimmer mit Holztisch, true = Wald mit Sonne durch Blätter (Einstellungen, ant.umgebung).
 	void ShowNature(bool bOn);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
