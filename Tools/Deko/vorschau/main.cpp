@@ -2,6 +2,7 @@
 #include "BachForm.h"
 #include "DekoLayout.h"
 #include "Umland.h"
+#include "Erdwand.h"
 #include "antsim/SurfaceNetsJob.h"
 #include <cstdio>
 #include <cstdlib>
@@ -88,6 +89,20 @@ int main(int argc, char** argv)
 	}
 	std::fprintf(fu, "]\n");
 	std::fclose(fu);
+
+	for (int s = 0; s < Deko::UmlandSeiten; s++)                   // Erdwand je Seite: beide Enden und das Stück vor dem Becken
+	{
+		Deko::WandNetz wand[2];
+		unsigned long long stand = 0;
+		Deko::BuildWandEnden(w, g.origin.y - 26.45f, s, wand[0]);
+		Deko::BuildWandBecken(w, cut, g.origin.y - 26.45f, s, stand, wand[1]);
+		for (int k = 0; k < 2; k++)
+		{
+			const std::string n = dir + "/wand" + std::to_string(s) + std::to_string(k);
+			Dump(n + "_p.bin", wand[k].pos); Dump(n + "_u.bin", wand[k].uv); Dump(n + "_n.bin", wand[k].normal); Dump(n + "_i.bin", wand[k].tri);
+			std::printf("Wand %d%d: %d Dreiecke\n", s, k, (int)wand[k].tri.size() / 3);
+		}
+	}
 
 	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
 	std::fprintf(f, "{\"erde\":%g,\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", soil.soilHeight * g.cell, g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);

@@ -36,6 +36,38 @@ for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
                 me.materials.append(None)
             me.materials[1], k = mats[key], HOLZ[key]
         add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+# Erdwand auf der Kameraseite (Deko/Erdwand.cpp) mit den Bildern von M_Erdwand
+def wandstoff():
+    m = bpy.data.materials.new("erdwand")
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    def bild(n, farbig):
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen", "Erdwand_%s.jpg" % n))
+        t.image.colorspace_settings.name = "sRGB" if farbig else "Non-Color"
+        t.interpolation = "Cubic"
+        return t
+    nt.links.new(bild("Farbe", True).outputs[0], b.inputs["Base Color"])
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(bild("Normal", False).outputs[0], nm.inputs["Color"])
+    nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    b.inputs["Roughness"].default_value = 0.92
+    b.inputs["Specular IOR Level"].default_value = 0.25
+    return m
+WAND = wandstoff()
+for teil_ in ("wand%d0" % globals().get("WANDSEITE", 3), "wand%d1" % globals().get("WANDSEITE", 3)):
+    wp_, wu_, wn_, wi_ = (np.fromfile(os.path.join(SZENE, "%s_%s.bin" % (teil_, k)), t).reshape(-1, c) for k, t, c in (("p", np.float32, 3), ("u", np.float32, 2), ("n", np.float32, 3), ("i", np.int32, 3)))
+    me = bpy.data.meshes.new(teil_)
+    me.from_pydata(wp_[:, [0, 2, 1]].tolist(), [], wi_[:, ::-1].tolist())
+    lage_ = me.uv_layers.new(name="UVMap")
+    ecken_ = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", ecken_)
+    lage_.data.foreach_set("uv", (wu_[ecken_] * [1, -1]).astype(np.float32).ravel())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    me.normals_split_custom_set_from_vertices(wn_[:, [0, 2, 1]].tolist())
+    me.materials.append(WAND)
+    sc.collection.objects.link(bpy.data.objects.new(teil_, me))
 # Erdsockel unter dem Becken in der Flucht der Erde (AAntTerrarium, "Erdsockel")
 so_, x_, z_, o_ = bpy.data.meshes.new("sockel"), S["size"][0] / 2, S["size"][2] / 2, S["origin"]
 mx_, mz_ = o_[0] + x_, o_[2] + z_
