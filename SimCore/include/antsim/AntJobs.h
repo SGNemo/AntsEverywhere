@@ -170,6 +170,7 @@ namespace AntSim
         float workers = 0.0f;              // Arbeiterinnen der Kolonie
         float digRoom = 1.0f;              // 1 = noch keine Gräberin, 0 = im Zeitraffer graben schon genug (TaskSettings.digShareMax)
         float digBook = 1.0f;              // Zeitraffer-Verbuchung beim Graben (mehr Gräberinnen im Zeitraffer, siehe TaskSettings.digBookStart)
+        int broodPlaces = 0;               // Ruheplätze in der Brutkammer (Stats BroodRestPlaces)
         int broodRest = 0;                 // Belegung der Brutkammer in % (Stats BroodRestFull): ab 100 ruht der übrige Innendienst in der nächsten freien Kammer
         int3 heapAt; float heapR = 0.0f;  // Ruhehaufen: Zelle der Königin und Radius (Zellen), 0 = keiner
         const int3* hungryLarvae = nullptr; int hungryCount = 0; // Larven, die gefüttert werden wollen (Zellen)
@@ -200,7 +201,8 @@ namespace AntSim
 
         /// Nest voll: Ruhende warten draußen, bis wieder Ruheplätze frei sind.
         bool Spills(int i, float load) const;
-        bool Still(int i) const;
+        bool BroodFull(int i) const;
+        bool Still(int i, float up = 1.0f) const;
         float Squeeze() const;
         bool WaitsOutside(const Ant& a, int i, int3 c);
         bool InPassage(int3 c) const;

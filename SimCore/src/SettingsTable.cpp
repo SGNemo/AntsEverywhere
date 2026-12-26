@@ -748,6 +748,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.restAir") { ants.tasks.restAir = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restAirTight") { ants.tasks.restAirTight = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.waitDig") { ants.tasks.waitDig = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.broodSeats") { ants.tasks.broodSeats = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restRoomTunnel") { ants.tasks.restRoomTunnel = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.waitTrail") { ants.tasks.waitTrail = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
@@ -1502,6 +1503,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "restAir") { ants.tasks.restAir = (float)std::atof(v.c_str()); return true; }
     if (k == "restAirTight") { ants.tasks.restAirTight = (float)std::atof(v.c_str()); return true; }
     if (k == "waitDig") { ants.tasks.waitDig = (float)std::atof(v.c_str()); return true; }
+    if (k == "broodSeats") { ants.tasks.broodSeats = (float)std::atof(v.c_str()); return true; }
     if (k == "restRoomTunnel") { ants.tasks.restRoomTunnel = (float)std::atof(v.c_str()); return true; }
     if (k == "waitTrail") { ants.tasks.waitTrail = (float)std::atof(v.c_str()); return true; }
     if (k == "restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
@@ -2270,6 +2272,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.restAir") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restAir); out = b; return true; }
     if (k == "tasks.restAirTight") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restAirTight); out = b; return true; }
     if (k == "tasks.waitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.waitDig); out = b; return true; }
+    if (k == "tasks.broodSeats") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.broodSeats); out = b; return true; }
     if (k == "tasks.restRoomTunnel") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restRoomTunnel); out = b; return true; }
     if (k == "tasks.waitTrail") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.waitTrail); out = b; return true; }
     if (k == "tasks.restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
@@ -3024,6 +3027,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "restAir") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restAir); out = b; return true; }
     if (k == "restAirTight") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restAirTight); out = b; return true; }
     if (k == "waitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.waitDig); out = b; return true; }
+    if (k == "broodSeats") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.broodSeats); out = b; return true; }
     if (k == "restRoomTunnel") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restRoomTunnel); out = b; return true; }
     if (k == "waitTrail") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.waitTrail); out = b; return true; }
     if (k == "restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
@@ -3792,6 +3796,7 @@ std::vector<std::string> SettingNames()
         "tasks.restAir",
         "tasks.restAirTight",
         "tasks.waitDig",
+        "tasks.broodSeats",
         "tasks.restRoomTunnel",
         "tasks.waitTrail",
         "tasks.restAtBrood",
@@ -4563,6 +4568,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "restAir = " "%g" "\n", (double)ants.tasks.restAir); r += b;
     std::snprintf(b, sizeof b, "restAirTight = " "%g" "\n", (double)ants.tasks.restAirTight); r += b;
     std::snprintf(b, sizeof b, "waitDig = " "%g" "\n", (double)ants.tasks.waitDig); r += b;
+    std::snprintf(b, sizeof b, "broodSeats = " "%g" "\n", (double)ants.tasks.broodSeats); r += b;
     std::snprintf(b, sizeof b, "restRoomTunnel = " "%g" "\n", (double)ants.tasks.restRoomTunnel); r += b;
     std::snprintf(b, sizeof b, "waitTrail = " "%g" "\n", (double)ants.tasks.waitTrail); r += b;
     std::snprintf(b, sizeof b, "restAtBrood = " "%s" "\n", ants.tasks.restAtBrood ? "true" : "false"); r += b;

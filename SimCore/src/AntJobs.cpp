@@ -136,11 +136,19 @@ namespace AntSim
     float AntDecideJob::Squeeze() const { return restOver > restPlaces ? 2.0f * ts.restSqueeze : ts.restSqueeze; }
 
     /// Sitzt sie gerade eine lange Ruhe ab? Jede steht zu ihrer eigenen Zeit für restStir auf.
-    bool AntDecideJob::Still(int i) const
+    /// Ist in der Brutkammer kein Ruheplatz für Ameise i? Passen nicht alle hinein, sind es immer dieselben, die woanders ruhen
+    /// (jede hat ihren festen Rang), sonst drängen alle hinein und wieder hinaus.
+    bool AntDecideJob::BroodFull(int i) const
+    {
+        if (broodRest >= 90) return true;
+        return broodPlaces > 0 && (float)(math::hash(uint2((uint)math::max(0, i), 0xB40Du)) % 1000u) >= 1000.0f * ts.broodSeats * (float)broodPlaces / math::max(1.0f, workers);
+    }
+
+    bool AntDecideJob::Still(int i, float up) const
     {
         if (ts.restStill <= 0.0f || i < 0) return false;
         const float at = time / ts.restStill + (float)(math::hash(uint2((uint)i, 0x571Fu)) % 1000u) / 1000.0f;
-        return (at - math::floor(at)) * ts.restStill >= ts.restStir;
+        return (at - math::floor(at)) * ts.restStill >= up * ts.restStir;
     }
 
     /// Weicht Ameise i von einem Platz mit dieser Belegung aus? Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
@@ -330,9 +338,10 @@ namespace AntSim
         // Voller Kropf: das Futter ist bei der Brut angekommen. Im satten Nest sind fast alle voll, dann gelten hier wieder die Ruhe-Regeln.
         if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood &&
             (TaskRules::RestsAsForager(ts, tasks[self]) ? tasks[self].outT >= ts.foragerDeliver * lapse : distBrood[ci] == 0)) feeder = false;
-        // Ist die Brutkammer voll, sitzen dort genug Volle: der übrige Innendienst ruht anderswo, statt mit vollem Kropf immer wieder zurückzudrängen
-        if (feeder && broodRest >= 90 && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
-            tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) && !(self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
+        // Ist die Brutkammer voll, sitzen dort genug Volle: der übrige Innendienst ruht anderswo, statt mit vollem Kropf immer wieder zurückzudrängen.
+        // Auch sonst eilt es ihr nur in den ersten Minuten jeder Ruhephase, danach bleibt sie sitzen
+        if (feeder && (BroodFull(self) || Still(self, 4.0f)) && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
+            tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) && !(hungryCount > 0 && self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
         // Wer Brut vom alten Platz nachholt, lässt sich vom vollen Kropf nicht zur Königin zurückziehen (im satten Nest sind fast alle voll)
         bool fetcher = strays != 0 && tasksOn != 0 && self >= 0 && a.state == AntState::Rest && !callow && distStray[ci] != Far &&
                        (tasks[self].task == Task::BroodMove || (tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) &&
@@ -400,7 +409,7 @@ namespace AntSim
         // Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
         bool spill = false, parked = false, away = false; // away: ruht woanders, der Haufen um die Königin zieht sie nicht zurück
         // Brutkammer voll: Wer noch nicht dort ist, stellt sich nicht im Gang an, sondern ruht in der nächsten Kammer mit Platz
-        if (!flee && ts.restRoom > 0.0f && broodRest >= 90 && useTasks && !callow && !feeder && !toStray && !foragerRests && mode == ModeRest && tasks[self].task == Task::Rest &&
+        if (!flee && ts.restRoom > 0.0f && useTasks && BroodFull(self) && !callow && !feeder && !toStray && !foragerRests && mode == ModeRest && tasks[self].task == Task::Rest &&
             !AtSurface(c) && !IsCold(c) && field.data == distBrood.data && distBrood[ci] > 0 && distFree[ci] != Far)
         {
             field = distFree;
@@ -456,9 +465,11 @@ namespace AntSim
         }
         // Lange Ruhe: Wer an seinem Ruheplatz angekommen ist, bleibt dort sitzen, wach oder schlafend, statt ständig ein Stück weiterzurücken
         // Der Innendienst sitzt im Haufen um die Königin: Wache, die in der Brutkammer abseits sitzen, rücken erst dorthin
-        const bool apart = heapR > 0.0f && awake && dHere == 0 && useTasks && broodRest < 90 && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
+        // (höchstens vier Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
+        const bool nearer = !BroodFull(self) && awake && !Still(self, 4.0f);
+        const bool apart = heapR > 0.0f && nearer && dHere == 0 && useTasks && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
         if (mode == ModeRest && useTasks && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
-            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || (broodRest >= 90 && (distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
+            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || (!nearer && (distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
         {
             a.stepLength = p.restPause;
             return;

@@ -479,7 +479,8 @@ namespace AntSim
         static constexpr int RestOver = 36;      // Ruhende ohne Platz
         static constexpr int RestWaiting = 37;   // Ruhende draußen vor dem vollen Nest
         static constexpr int BroodRestFull = 38; // Belegung der Ruheplätze in der Brutkammer in % (100 = voll)
-        static constexpr int Count = 39;
+        static constexpr int BroodRestPlaces = 39; // Ruheplätze in der Brutkammer (alle, auch belegte)
+        static constexpr int Count = 40;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.

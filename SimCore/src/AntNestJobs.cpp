@@ -781,6 +781,7 @@ namespace AntSim
             queueFree[n++] = qi;
         }
         stats[AntStat::BroodRestFull] = broodPlaces > 0.0f ? (int)(100.0f * broodLoad / broodPlaces) : 0;
+        stats[AntStat::BroodRestPlaces] = (int)broodPlaces;
         queueLen[6] = n > 0 ? Bfs(distFree, queueFree, n) : 0;
         stats[AntStat::RestPlaces] = (int)room;
         stats[AntStat::RestOver] = (int)over;
