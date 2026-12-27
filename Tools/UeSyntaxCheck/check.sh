@@ -44,3 +44,5 @@ find Private -name "*.cpp" | sort | while read -r f; do
 done
 echo "=== SimCore und Unreal: mehrere statische Mitglieder in einer Zeile einer ..._API-Klasse (Windows lehnt das ab, C2487)"
 find "$repo/SimCore/include" "$repo/Unreal/AntsEverywhere/Source" -name "*.h" -print0 | sort -z | xargs -0 python3 "$here/dll_konstanten.py"
+echo "=== Header im Spielmodul: jeder std::-Typ braucht seinen eigenen #include (sonst C2039 unter Windows)"
+find "$repo/Unreal/AntsEverywhere/Source" -name "*.h" -print0 | sort -z | xargs -0 python3 -B "$here/std_includes.py"

@@ -11,6 +11,9 @@ Prüft auch, ob jede SimCore/src/*.cpp als SC_*.cpp im Modul steht (sonst Linker
 Meldet mit dll_konstanten.py mehrere statische Mitglieder in einer Deklaration (`static constexpr int A = 1, B = 2;`) in Klassen mit
 `..._API`: Windows bricht dort mit C2487 ab (so passiert bei PR 479), Linux nicht.
 
+Meldet mit std_includes.py Header im Spielmodul, die etwa std::vector benutzen, aber `#include <vector>` vergessen: Windows bricht dort
+mit C2039 ab (so passiert bei PR 507), Linux nicht.
+
 Fängt NICHT: Fehler in Unreal-APIs (fast alles Unreal ist der Allestyp `UEAny`), UHT (UPROPERTY/UCLASS), MSVC-Eigenheiten
 (UE_LOG unter if/else ohne Klammern, C3878), Linker, Laufzeit.
 

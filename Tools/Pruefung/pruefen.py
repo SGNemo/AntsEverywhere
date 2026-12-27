@@ -134,6 +134,9 @@ def dateien(alt, neu, basis, kopf):
                             "aufbauen, VERSION erhöhen. Betroffen: " + ", ".join(betroffen[:4]))
 
 
+HART = ("=== SimCore", "=== Ants/Core", "=== Header im Spielmodul")  # ohne Ersatz-Header geprüft: Diese Meldungen stimmen
+
+
 def unreal_probe(alt, neu):
     """Tools/UeSyntaxCheck auf beiden Ständen; nur neue Meldungen zählen (die Ersatz-Header kennen nicht alles)."""
     def meldungen(stand):
@@ -149,8 +152,8 @@ def unreal_probe(alt, neu):
     a, n = meldungen(alt), meldungen(neu)
     neue = [e for k, v in n.items() if len(v) > len(a.get(k, [])) for e in v[len(a.get(k, [])):]]
     neue = [(d, z) for d, z in neue if not d.startswith("=== SC_")]  # fehlende SC_-Dateien meldet schon dateien()
-    hart = [z for d, z in neue if d.startswith(("=== SimCore", "=== Ants/Core"))]
-    weich = [z for d, z in neue if not d.startswith(("=== SimCore", "=== Ants/Core"))]
+    hart = [z for d, z in neue if d.startswith(HART)]
+    weich = [z for d, z in neue if not d.startswith(HART)]
     zeilen.append("- Neue Meldungen der Unreal-Probe: %d sicher, %d zum Ansehen" % (len(hart), len(weich)))
     if hart:
         fehler.append("Unreal würde das nicht bauen: " + " | ".join(hart[:5]))
