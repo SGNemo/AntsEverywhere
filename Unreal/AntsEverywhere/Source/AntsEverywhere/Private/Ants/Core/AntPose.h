@@ -148,8 +148,9 @@ namespace AntVis
         float time = 0.0f, dt = 0.0f;
         double clock = 0.0; // dahinter: beginnt nach 4,5 Stunden neu, sonst würde time in langen Sitzungen zu grob
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
+        std::unordered_map<uint32_t, float> nod; // Neigung des Kopfs je naher Ameise, weich nachgeführt
         std::unordered_map<uint32_t, float> shake; // Stärke des Körperzitterns 0..1 je Ameise, weich an und aus
-        void Tick(float seconds) { dt = seconds; clock += (double)seconds; if (clock >= 16384.0) clock -= 16384.0; time = (float)clock; if (jaw.size() > 4096) jaw.clear(); if (shake.size() > 4096) shake.clear(); }
+        void Tick(float seconds) { dt = seconds; clock += (double)seconds; if (clock >= 16384.0) clock -= 16384.0; time = (float)clock; if (jaw.size() > 4096) jaw.clear(); if (nod.size() > 4096) nod.clear(); if (shake.size() > 4096) shake.clear(); }
         /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
         uint32_t owner = 0, ownerSub = 0;
         void Own(uint32_t o) { owner = o; ownerSub = 0; }
@@ -250,6 +251,9 @@ namespace AntVis
     void AddMold(PoseFrame& out, float3 floorPos, float3 up, float radius, float amount, unsigned id, float age);
     /// Flügelpaar der Geschlechtstiere auf dem Rücken: Gelenk hinge, Körperachse fwd (zum Kopf), length = Vorderflügel.
     void AddWings(PoseFrame& out, float3 hinge, float3 fwd, float3 up, float length, float spread);
+
+    static constexpr float AP_HeadDown = 0.44f; // Neigung des Kopfs in Ruhe und beim Laufen (rund 25°)
+    static constexpr float AP_NeckArm = 0.016f; // Drehpunkt hinter der Kopfmitte, cm bei Größe 1
 
     /// Ruhelage der 24 Gelenkpunkte (Beine stehend/laufend, Fühler nach vorne) für eine Ameise mit Brust im
     /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend, 3 tot (Beine eingekrümmt) (Testbilder); 10..17 = Laufbild 0..7 eines

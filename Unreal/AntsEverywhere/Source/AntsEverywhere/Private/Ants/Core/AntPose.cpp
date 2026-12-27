@@ -1094,11 +1094,40 @@ namespace AntVis
         AP_AddAnt(f, look, ps);
     }
 
+    /// Neigung des Kopfs gegen den Körper. Am Futter, beim Füttern und Tragen gilt die Richtung aus der Simulation (dort liegt das Maul
+    /// genau am Ziel), dicht vor Erde hebt sie ihn, damit die Kiefer nicht darin stecken.
+    static float AP_HeadNod(PoseFrame& f, const AntLook& a, const AntSim::AntBody& b, float3 level, float3 upK, float s)
+    {
+        const bool mouth = b.act == AntSim::FoodRole::Donor || b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva
+            || a.drinkWater || a.carryPreySize > 0.0f || a.carryWaste || a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry;
+        float want = mouth ? 0.0f : a.carryGrain ? 0.12f : AP_HeadDown * (1.0f - 0.6f * m::saturate(a.alarm)) * (a.gaitMode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.5f : 1.0f);
+        if (want > 0.0f && a.dist < AP_LimbRange && f.world != nullptr)
+        {
+            const AntSim::GridInfo& g = f.world->Soil.Grid;
+            auto solid = [&](float3 q)
+            {
+                const int3 c = g.WorldToCell(q);
+                return g.InBounds(c) && c.y < f.world->Soil.InitialHeight[c.x + g.size.x * c.z] && f.world->Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+            };
+            for (int k = 0; k < 4 && want > 0.0f; k++)
+            {
+                const float3 dir = level * std::cos(want) - upK * std::sin(want), low = upK * std::cos(want) + level * std::sin(want);
+                const float3 maul = b.head + (dir - level) * (AP_NeckArm * s) - low * (0.009f * s); // Unterkante der Kiefer
+                if (!solid(maul + dir * (0.066f * s)) && !solid(maul + dir * (0.052f * s))) break;
+                want = k == 3 ? 0.0f : want - 0.11f;
+            }
+        }
+        if (f.time <= 0.0f) return want;
+        auto it = f.nod.emplace(a.id, want).first;
+        it->second += (want - it->second) * (1.0f - std::exp(-f.dt * 5.0f));
+        return it->second;
+    }
+
     static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
         f.Own(0x10000000u + a.id);
         using AntSim::RigLayout;
-        const AntSim::AntBody& b = *a.body;
+        AntSim::AntBody b = *a.body;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
         const bool queen = a.state == AntSim::AntState::Queen || a.sex == 1;
         const bool scan = ps.scanForm && !queen && a.sex == 0; // Kopf und Kiefer aus dem 3D-Scan
@@ -1112,9 +1141,17 @@ namespace AntVis
 
         const float3 up = m::normalizesafe(b.up, float3(0, 1, 0));
         const float3 axis = m::normalizesafe(b.head - b.gaster, float3(0, 0, 1));
-        const float3 fwdT = m::normalizesafe(b.head - b.thorax, axis);
+        float3 fwdT = m::normalizesafe(b.head - b.thorax, axis);
         const float3 fwdG = m::normalizesafe(b.thorax - b.gaster, axis);
         const float3 side = m::normalizesafe(m::cross(up, fwdT), float3(1, 0, 0));
+        if (scan && a.joints != nullptr)
+        {
+            // Der Kopf hängt wie am echten Tier schräg nach unten: von vorn sieht man das Gesicht, nicht die Kehle
+            const float nod = AP_HeadNod(f, a, b, fwdT, m::normalizesafe(m::cross(fwdT, side), up), s);
+            const float3 level = fwdT;
+            fwdT = m::normalizesafe(level * std::cos(nod) - m::normalizesafe(m::cross(level, side), up) * std::sin(nod), level);
+            b.head = b.head + (fwdT - level) * (AP_NeckArm * s);
+        }
         const float3 upK = m::normalizesafe(m::cross(fwdT, side), up); // oben am KOPF: er neigt sich gegen den Körper, mit up säßen Fühler und Kiefer daneben (Spalt am Gelenkkopf)
 
         if (a.joints == nullptr)
@@ -1346,7 +1383,7 @@ namespace AntVis
             // Geberin beim Füttern weit offen
             const AntSim::byte mode = a.gaitMode;
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
-                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.36f; // ein Spalt mit Zähnen: ganz geschlossen sah es von vorn wie eine Lippe aus
+                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.30f; // fast geschlossen, die Zahnreihen greifen ineinander
             if (a.carryGrain) open = scan ? AP_ScanGrainJaw(a.grainSize, s) : AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
@@ -1369,7 +1406,7 @@ namespace AntVis
                 const float3 root = b.head + (fwdT * 0.0352f + side * m::lerp(-0.0198f, 0.0195f, r) - upK * m::lerp(0.0062f, 0.0050f, r)) * s;
                 const float3 km = fwdT * std::cos(ne) - upK * std::sin(ne), ko = upK * std::cos(ne) + fwdT * std::sin(ne);
                 AP_Push(f, sd < 0 ? Part::MandibleScanL : Part::MandibleScanR, root, m::normalizesafe(km * std::cos(w) + side * std::sin(w), fwdT), ko,
-                    float3(0.0395f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);
+                    float3(0.0395f, m::lerp(0.0320f, 0.0310f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);
             }
             for (int sd = -1; !scan && sd <= 1; sd += 2)
             {

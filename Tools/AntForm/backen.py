@@ -30,7 +30,7 @@ D = .0100                                           # Beindicke der Arbeiterin i
 TEILE = {
     "Head":          ("KopfA", 6000, 420, None, None, 150, 420),
     "Mesosoma":      ("BrustA", 7800, 420, None, None, 90, 800),
-    "Petiole":       ("Stiel", 500, 60, None, None, 20, 60),
+    "Petiole":       ("Stiel", 1500, 90, None, None, 22, 60),
     "Gaster":        ("LeibA", 4400, 420, None, None, 999, 3600),
     "QueenHead":     ("KopfK", 6400, 0, None, None, 200, 420),
     "QueenMesosoma": ("BrustK", 6400, 0, None, None, 200, 600),
@@ -110,7 +110,23 @@ def spielkopf(v, f):
         v = v - nn * (.0021 * np.exp(-(r / .0040) ** 2) - .0003 * np.exp(-((r - .0075) / .0025) ** 2))[:, None]
     x, y, z = v.T; y = y * (1 - .13 * np.clip(-y / .012, 0, 1) * np.clip((z + .030) / .025, 0, 1))      # Kehle flacher, sonst wirkt der Kopf von der Seite aufgebläht
     t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
-    return np.stack([x * (1 - .22 * t * u), y * (1 - .38 * t * u), z], 1)
+    return mund(np.stack([x * (1 - .26 * t * u), y * (1 - .50 * t * u), z], 1), A)
+
+
+def mund(v, A):
+    """Vorderrand des Kopfschilds: die Delle über den Kiefern sah im Spiel wie ein zweiter Mund aus. Jetzt läuft die Platte leicht gewölbt bis
+    über den Kieferansatz. Darunter weicht das Kinn nach hinten, sonst steht unter den Kiefern eine flache dunkle Wand."""
+    x, y, z = v.T; oben, unten = .0115, -.0030; vorn = z > .040; b = cKDTree(np.stack([x, y], 1)[vorn]); zv = z[vorn]
+    rand = lambda a, h: np.mean(np.sort(zv[b.query(np.stack([a, np.full(len(a), h)], 1), k=12)[1]], 1)[:, 6:], 1)
+    nah = vorn & (np.abs(x) < .021) & (y > unten - .004) & (y < oben); a = np.abs(x[nah]); t = np.clip((y[nah] - unten) / (oben - unten), 0, 1)
+    zo, zu = (rand(a, oben) + rand(-a, oben)) / 2, (rand(a, unten) + rand(-a, unten)) / 2
+    soll = zu + (zo - zu) * t + .0016 * np.sin(np.pi * t); m = np.clip((.021 - a) / .006, 0, 1) * np.clip((y[nah] - unten + .003) / .002, 0, 1)
+    z = z.copy(); z[nah] += m * np.maximum(soll - z[nah], 0)
+    k = np.clip((-.0065 - y) / .009, 0, 1) * np.clip((z - .020) / .030, 0, 1); z = z - .0135 * k ** 1.3
+    v = np.stack([x, y, z], 1); w = (np.clip((z - .032) / .008, 0, 1) * np.clip((.013 - y) / .003, 0, 1) * np.clip((.026 - np.abs(x)) / .005, 0, 1))[:, None]
+    for _ in range(6):
+        v = v + .6 * w * (A @ v - v)
+    return v
 
 
 def kopfschild(v, f, A):
@@ -142,11 +158,11 @@ def mehr_borsten(v, n, h, w):
     return np.concatenate([h, neu, rand]), np.concatenate([w, np.tile(w[b][:1], (84, 1)), np.tile(np.maximum(w[b][:1] * .8, .000162), (10, 1))])
 
 
-def gelenk(v, n, sd, r=.0039):
+def gelenk(v, n, sd, r=.0027):
     """heller Gelenkkopf des Fühlerschafts, sitzt zur Hälfte in der Grube"""
     o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0118) < .0008)); b = np.linspace(0, np.pi, 7); a = np.arange(14) * 2 * np.pi / 14
     N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.cos(b), np.ones(14)), np.outer(np.sin(b), np.sin(a))], -1).reshape(-1, 3)
-    i = np.arange(84); j = i // 14 * 14 + (i + 1) % 14; f = np.concatenate([np.stack([i, j, j + 14], 1)[14:], np.stack([i, j + 14, i + 14], 1)[:70]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * -.05 + N * r
+    i = np.arange(84); j = i // 14 * 14 + (i + 1) % 14; f = np.concatenate([np.stack([i, j, j + 14], 1)[14:], np.stack([i, j + 14, i + 14], 1)[:70]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * -.30 + N * r
     g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.56, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
 
 
@@ -447,8 +463,8 @@ def brust(ringe=260, spalten=176, hr=36, hs=26):
     for o, u, r in HUEFTE:
         for sd in (-1, 1):
             a, b = np.array(o) * [sd, 1, 1], np.array(u) * [sd, 1, 1]; m, nr = hs, hr; s = np.linspace(0, 1, nr); T = b - a; T /= np.linalg.norm(T); q1 = norm(np.cross(T, [0, 0, 1.])); q2 = np.cross(T, q1)
-            pr = r * np.interp(s, [0, .1, .30, .62, .80, .85, .92, .97, 1], [.58, .92, .80, .50, .35, .26, .43, .35, .06]); ph = np.arange(m) * 2 * np.pi / m
-            P = a + (b - a) * s[:, None] + .0022 * np.sin(np.pi * s)[:, None] * np.array([sd, 0, 0]); X = (P[:, None] + pr[:, None, None] * (q1 * np.cos(ph)[:, None] + .82 * q2 * np.sin(ph)[:, None])).reshape(-1, 3)
+            pr = r * np.interp(s, [0, .1, .30, .58, .76, .83, .91, .97, 1], [.66, .94, .84, .58, .40, .31, .37, .26, .04]); ph = np.arange(m) * 2 * np.pi / m
+            P = a + (b - a) * s[:, None] + .0022 * np.sin(np.pi * s)[:, None] * np.array([sd, 0, 0]); X = (P[:, None] + pr[:, None, None] * (q1 * np.cos(ph)[:, None] + .70 * q2 * np.sin(ph)[:, None])).reshape(-1, 3)
             e = np.arange((nr - 1) * m); e1 = e // m * m + (e + 1) % m; f = np.concatenate([np.stack([e, e1, e + m], 1), np.stack([e1, e1 + m, e + m], 1)]); F = np.concatenate([F, f + len(V)])
             c = np.zeros((len(X), 4)); c[:, 0] = np.repeat(.55 * np.clip((s - .80) / .06, 0, 1), m); V, C = np.concatenate([V, X]), np.concatenate([C, c])
     N = eckennormalen(V, F); teil = np.concatenate([np.zeros(ringe * spalten, int), 1 + np.arange(6).repeat(hr * hs)])
@@ -482,16 +498,35 @@ def leibhaare(q, nr=520, ns=220, saat=6):
     return p[:, None] + L * (u * r[:, None] + .16 * u * u * np.array([0, 0, -1.])), np.where(fl, .000095, .00022)[:, None]
 
 
+def schuppe(ringe=110, spalten=72, saat=8):
+    """Stielchen: kurzer runder Stiel, darauf quer eine aufrechte Schuppe wie bei Lasius: unten dick, oben eine schmale runde Kante, von vorn
+    ein breites Oval mit flachem Scheitel. Die Breite wird im Spiel mit 0,56 malgenommen (AntPose.cpp)."""
+    z0 = .0012; u = np.linspace(-1, 1, ringe); z = z0 + .0195 * np.sign(u) * np.abs(u) ** 1.9; d = z - z0
+    p = np.exp(-np.abs(d / np.where(d > 0, .0050, .0042)) ** 2.4)      # vorn gewölbt, hinten steiler, Scheitel rund
+    zu = np.sqrt(np.clip(1 - np.clip((np.abs(d) - .0165) / .0031, 0, 1) ** 2, .0004, 1)); w = np.arange(spalten) * 2 * np.pi / spalten; c, s = np.cos(w), np.sin(w)      # 0 = oben
+    form = np.clip(p, 0, 1); hoch = .0052 + .0205 * form; tief = .0050 + .0010 * form; breit = .0092 + .0148 * form ** .8; mitte = -.0060
+    e = (np.abs(s) ** 2.3 + np.abs(c) ** 2.3) ** (-1 / 2.3)      # leicht eckiges Oval: Scheitel flach, Schultern rund
+    x = breit[:, None] * s * e * (1 - .18 * np.clip(-c, 0, 1)); y = mitte + np.where(c > 0, hoch[:, None], tief[:, None]) * c * e; y = y - .0012 * form[:, None] ** 3 * np.exp(-(x / .006) ** 2) * (c > 0)
+    zz = z[:, None] + .0022 * form[:, None] * np.clip((y - mitte) / .027, 0, 1)      # Scheitel ein wenig nach vorn geneigt
+    V = np.stack([x * zu[:, None], mitte + (y - mitte) * zu[:, None], zz], -1).reshape(-1, 3)
+    i = np.arange((ringe - 1) * spalten); n1 = i // spalten * spalten + (i + 1) % spalten; F = np.concatenate([np.stack([i, i + spalten, n1], 1), np.stack([n1, i + spalten, n1 + spalten], 1)]); N = eckennormalen(V, F)
+    if (N * (V - V.mean(0))).sum() < 0:
+        F = F[:, ::-1]; N = -N
+    r = np.random.default_rng(saat); H, W = [], []; oben = np.flatnonzero(V[:, 1] > .0135); alle = np.flatnonzero(np.abs(V[:, 2] - z0) < .015)
+    for zahl, wo, lo, hi, dick, steil in ((22, oben, .0065, .0110, .00020, 1.), (60, alle, .0022, .0045, .00010, .35)):
+        j = r.choice(wo, zahl, replace=False); a = norm(N[j] * steil + [0, .55, -.25] + r.normal(0, .16, (zahl, 3))); a = norm(a - N[j] * np.minimum((a * N[j]).sum(1) - .25, 0)[:, None])
+        L = r.uniform(lo, hi, zahl)[:, None, None]; t = np.linspace(0, 1, 5)[None, :, None]; H.append(V[j][:, None] + L * (t * a[:, None] + .16 * t * t * np.array([0, 0, -1.]))); W.append(np.full((zahl, 1), dick) * np.array([[1, .9, .75, .5, 0]]))
+    return dict(v=V, n=N, f=F, c=np.zeros((len(V), 4)), h=np.concatenate(H), w=np.concatenate(W))
+
+
 def main(ordner):
     teile, daten = [], bytearray(); scan = ordner == "--scan"; vor = "AFS" if scan else "AF"; ziel = ZIEL.replace(".inl", "Scan.inl") if scan else ZIEL
     for name, (film, nah, grob, lang, dicke, borsten, flaum) in (SCAN if scan else TEILE).items():
         q = scan_teil(film) if scan else dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
         if film == "BrustA":
             q = brust(); q["h"], q["w"] = brusthaare(q)
-        if film.startswith("Stiel"):                # von oben eine schmale, an den Enden zulaufende Schuppe statt eines eckigen Riegels
-            for k in "vh":
-                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.55 + .45 * np.sqrt(1 - x * x)))
-                q[k][..., 0] *= 1 + (1 - hoch) * .35 * (1 - x)     # Ansatz und Stiel kräftiger
+        if film.startswith("Stiel"):
+            q = schuppe()
         if film == "LeibA":
             q = platten(q); q["h"], q["w"] = leibhaare(q)
         stab = "kiefer" if film.startswith("Kiefer") else lang is not None
