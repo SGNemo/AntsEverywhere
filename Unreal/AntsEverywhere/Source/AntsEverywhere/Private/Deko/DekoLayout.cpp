@@ -533,6 +533,47 @@ namespace Deko
 				}
 		}
 
+		// ---- Zwischen den Flecken, am Fuß der Steine und unter lockerem Moos blieb glatte dunkle Erde stehen: kleinere Flecken füllen sie.
+		// Einzelne Lücken bleiben (eigene Zufallsfolge)
+		{
+			const int nx = (int)W, nz = (int)D;
+			std::vector<unsigned char> voll((size_t)(nx * nz), 0);
+			// Gedeckt ist nur, wo der ebene Fleck auch über der Erde liegt: Kleine Buckel stießen glatt und dunkel durch ihn hindurch
+			auto Decke = [&](float x, float z, float r, const Inst* f)
+			{
+				for (int j = m::max(0, (int)(z - r)); j <= m::min(nz - 1, (int)(z + r)); j++)
+					for (int i = m::max(0, (int)(x - r)); i <= m::min(nx - 1, (int)(x + r)); i++)
+					{
+						const float2 q((float)i + 0.5f - x, (float)j + 0.5f - z);
+						if (q.x * q.x + q.y * q.y > r * r) continue;
+						if (f && (f->pos.y - gr.g.origin.y) / gr.g.cell - (f->up.x * q.x + f->up.z * q.y) / f->up.y < gr.Height(x + q.x, z + q.y) - 0.06f) continue;
+						voll[(size_t)(i + nx * j)] = 1;
+					}
+			};
+			for (const Inst& i : out)
+				if (i.height >= 0.0f && Fleckrand(i.mesh) > 0.0f) { const float3 c = (i.pos - gr.g.origin) / gr.g.cell; Decke(c.x, c.z, Fleckrand(i.mesh) / gr.g.cell * 0.9f * i.scale, &i); }
+			Rng lr{ 66029u };
+			for (int k = 0; k < 26000; k++)
+			{
+				const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next(), r6 = lr.Next();
+				const float2 at = gr.At(r1, r2);
+				const float x = at.x, z = at.y;
+				const int i = (int)x, j = (int)z;
+				if (i < 0 || j < 0 || i >= nx || j >= nz || voll[(size_t)(i + nx * j)] || GravelAt(r1, r2) > 0.55f || NestDist(x, z) < 8.0f) continue;
+				const float s = 0.30f + 0.32f * r3;
+				if (r6 < 0.08f || !gr.Free(x, z, 2.6f * s) || gr.Edge(x, z) < 4.0f * s || w.Habitat.Liquid[gr.Column(x, z)] != 0) { Decke(x, z, 0.8f, nullptr); continue; }
+				const float h = gr.Height(x, z), e = m::max(1.0f, 3.0f * s);
+				const float2 b(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
+				const float buckel = m::max(std::fabs(b.x), std::fabs(b.y));
+				if (buckel > 1.6f) continue;
+				const float klein = s * (1.0f - 0.35f * m::saturate(buckel - 0.5f));
+				out.push_back(Place(gr, TeppichA + (int)(r4 * 2.999f), x, z, r5 * TwoPi, klein, r6, 0.05f, 1.0f, 0.004f));
+				const Inst neu = out.back();
+				Decke(x, z, 3.1f * klein, &neu);
+				Decke(x, z, 1.4f * klein, nullptr);
+			}
+		}
+
 		// ---- Vorrat für den Aushub ums Nest: kleinere Flecken, die erst erscheinen, wenn Erde ihre Säule deckt (eigene Zufallsfolge)
 		{
 			Rng vr{ 90217u };

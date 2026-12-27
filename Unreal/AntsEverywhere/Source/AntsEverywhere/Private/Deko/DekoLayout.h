@@ -42,9 +42,9 @@ namespace Deko
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
-	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= ErdstueckD); }
-	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
-	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
+	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= FlechtenStamm); }
+	/// Körnchen, Krümelboden und Flechten werfen keinen eigenen Schatten
+	inline bool IsFlat(int i) { return (i >= KoernerA && i <= TeppichC) || (i >= FlechtenA && i <= FlechtenStamm); }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
 	/// Halbmesser (cm) ausladender Pflanzenteile bei Größe 1, 0 = klein oder kein Teil, das Wasser verdecken kann
 	inline float Ausladung(int i)
