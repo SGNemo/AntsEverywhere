@@ -623,7 +623,8 @@ namespace AntSim
             aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
             float3 v = aim - float3(c); v.y = 0.0f;
             const float far = math::length(v), reach = 0.4f * p.entranceClear;
-            if (far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
+            const bool other = math::length((float3(c) - float3(d0)).xz()) > 2.5f * p.entranceClear; // aus einem anderen Eingang gekommen: Sie legt gleich dort ab, so bekommt jeder Eingang seinen eigenen Wall
+            if (!other && far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
         }
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&
@@ -1539,12 +1540,13 @@ namespace AntSim
                 const float2 from = float2((at - doors.Near(grid, at)).xz());
                 int3 best = before, second = before;
                 float top = -1.0f, next2 = -1.0f;
+                const bool shaft = deepen > 0.0f && initialHeight[grid.Column(at)] - at.y >= stats[AntStat::MaxDepth] - 12; // der Schacht am tiefsten Ende windet sich um die Nestmitte, statt schräg davonzulaufen
                 for (int turn = -1; turn <= 1; turn++)
                 {
-                    const int3 o = Bend(before, turn, rng, deepen > 0.0f && initialHeight[grid.Column(at)] - at.y >= stats[AntStat::MaxDepth] - 12 ? p.galleryDeep : p.galleryDown);
-                    const int room = AntUtil::FreeSoil(grid, soil.cells, wetZone, initialHeight, at, o, (int)p.galleryGap);
+                    const int3 o = Bend(before, turn, rng, shaft ? p.galleryDeep : p.galleryDown);
+                    const int room = AntUtil::FreeSoil(grid, soil.cells, wetZone, initialHeight, at, o, shaft ? 3 : (int)p.galleryGap); // der Schacht darf dichter an anderen Gängen vorbei, sonst bliebe er an ihnen hängen
                     const float out = math::dot(math::normalizesafe(from), math::normalizesafe(float2((float)o.x, (float)o.z)));
-                    const float score = (float)room + p.galleryOut * out * (1.0f - math::length(from) / p.galleryReach) + rng.NextFloat(0.0f, 5.0f);
+                    const float score = (float)room + p.galleryOut * out * (shaft && p.shaftReach > 0.0f ? math::max(-2.0f, 1.0f - math::length(from) / p.shaftReach) : 1.0f - math::length(from) / p.galleryReach) + rng.NextFloat(0.0f, 5.0f);
                     if (room < 6) continue;
                     if (score > top) { next2 = top; second = best; top = score; best = o; }
                     else if (score > next2) { next2 = score; second = o; }

@@ -155,6 +155,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.nestVaries") { ants.nestVaries = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryDemand") { ants.galleryDemand = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryReach") { ants.galleryReach = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.shaftReach") { ants.shaftReach = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryHigh") { ants.galleryHigh = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberCrew") { ants.chamberCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberAside") { ants.chamberAside = (float)std::atof(v.c_str()); return true; }
@@ -945,6 +946,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "nestVaries") { ants.nestVaries = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryDemand") { ants.galleryDemand = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryReach") { ants.galleryReach = (float)std::atof(v.c_str()); return true; }
+    if (k == "shaftReach") { ants.shaftReach = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryHigh") { ants.galleryHigh = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberCrew") { ants.chamberCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberAside") { ants.chamberAside = (float)std::atof(v.c_str()); return true; }
@@ -1735,6 +1737,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.nestVaries") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVaries); out = b; return true; }
     if (k == "ants.galleryDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDemand); out = b; return true; }
     if (k == "ants.galleryReach") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryReach); out = b; return true; }
+    if (k == "ants.shaftReach") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftReach); out = b; return true; }
     if (k == "ants.galleryHigh") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryHigh); out = b; return true; }
     if (k == "ants.chamberCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberCrew); out = b; return true; }
     if (k == "ants.chamberAside") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberAside); out = b; return true; }
@@ -2525,6 +2528,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "nestVaries") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVaries); out = b; return true; }
     if (k == "galleryDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDemand); out = b; return true; }
     if (k == "galleryReach") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryReach); out = b; return true; }
+    if (k == "shaftReach") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftReach); out = b; return true; }
     if (k == "galleryHigh") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryHigh); out = b; return true; }
     if (k == "chamberCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberCrew); out = b; return true; }
     if (k == "chamberAside") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberAside); out = b; return true; }
@@ -3315,6 +3319,7 @@ std::vector<std::string> SettingNames()
         "ants.nestVaries",
         "ants.galleryDemand",
         "ants.galleryReach",
+        "ants.shaftReach",
         "ants.galleryHigh",
         "ants.chamberCrew",
         "ants.chamberAside",
@@ -4113,6 +4118,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "nestVaries = " "%g" "\n", (double)ants.nestVaries); r += b;
     std::snprintf(b, sizeof b, "galleryDemand = " "%g" "\n", (double)ants.galleryDemand); r += b;
     std::snprintf(b, sizeof b, "galleryReach = " "%g" "\n", (double)ants.galleryReach); r += b;
+    std::snprintf(b, sizeof b, "shaftReach = " "%g" "\n", (double)ants.shaftReach); r += b;
     std::snprintf(b, sizeof b, "galleryHigh = " "%g" "\n", (double)ants.galleryHigh); r += b;
     std::snprintf(b, sizeof b, "chamberCrew = " "%g" "\n", (double)ants.chamberCrew); r += b;
     std::snprintf(b, sizeof b, "chamberAside = " "%g" "\n", (double)ants.chamberAside); r += b;
