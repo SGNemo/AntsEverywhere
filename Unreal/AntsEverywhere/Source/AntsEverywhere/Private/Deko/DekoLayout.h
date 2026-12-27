@@ -38,6 +38,7 @@ namespace Deko
 		// (G ist ein einzelnes Glied, Erdwand.cpp reiht sie aneinander), Broesel = Handvoll Krümel aller Größen für die Abbruchkante
 		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6, BroeselA, BroeselB, BroeselC,
 		ErdstueckA, ErdstueckB, ErdstueckC, ErdstueckD, // Stück gebrochener Erdwand aus eingebetteten Brocken und Krümeln
+		FlechtenA, FlechtenL = FlechtenA + 11, FlechtenStamm, // liegen genau auf FelsA bis FelsL und dem Stamm, gleiche Lage und Größe
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
@@ -77,6 +78,9 @@ namespace Deko
 		int column = -1;        // Säule (x + sizeX·z), deren Höhe es folgt; -1 = liegt fest
 		float ground = 0;       // Bodenhöhe (cm) dieser Säule beim Aufstellen
 	};
+
+	/// Legt auf jeden trockenen Felsen und Stamm ab from seine Flechten.
+	void Flechten(std::vector<Inst>& all, size_t from = 0);
 
 	/// Feld für Moos bzw. Kies an der Stelle (Anteil 0..1 von Breite und Tiefe), 0..1. Auch fürs Bodenmaterial nutzbar.
 	float MossAt(float fx, float fz);

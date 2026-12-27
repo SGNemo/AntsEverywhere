@@ -610,6 +610,201 @@
   "quelle": "biotop",
   "textur": "fels4"
  },
+ "SM_Flechten_A": {
+  "dreiecke": 57725,
+  "max": [
+   3.053,
+   2.957,
+   2.062
+  ],
+  "min": [
+   -3.093,
+   -1.316,
+   0.105
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_B": {
+  "dreiecke": 52135,
+  "max": [
+   0.971,
+   2.37,
+   1.199
+  ],
+  "min": [
+   -0.859,
+   -1.812,
+   0.014
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_C": {
+  "dreiecke": 22116,
+  "max": [
+   1.109,
+   0.74,
+   0.726
+  ],
+  "min": [
+   -1.026,
+   -1.323,
+   -0.144
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_D": {
+  "dreiecke": 22654,
+  "max": [
+   1.133,
+   1.088,
+   0.71
+  ],
+  "min": [
+   -0.961,
+   -0.882,
+   -0.018
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_E": {
+  "dreiecke": 53504,
+  "max": [
+   0.883,
+   2.036,
+   1.01
+  ],
+  "min": [
+   -1.675,
+   -1.288,
+   -0.146
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_F": {
+  "dreiecke": 14248,
+  "max": [
+   0.415,
+   0.706,
+   0.477
+  ],
+  "min": [
+   -1.174,
+   -0.728,
+   -0.083
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_G": {
+  "dreiecke": 57248,
+  "max": [
+   1.655,
+   3.006,
+   2.526
+  ],
+  "min": [
+   -2.491,
+   -2.488,
+   0.355
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_H": {
+  "dreiecke": 21266,
+  "max": [
+   1.123,
+   1.209,
+   1.204
+  ],
+  "min": [
+   -0.817,
+   -1.761,
+   0.054
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_I": {
+  "dreiecke": 22401,
+  "max": [
+   1.457,
+   1.05,
+   1.002
+  ],
+  "min": [
+   -1.214,
+   -1.124,
+   -0.056
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_J": {
+  "dreiecke": 22244,
+  "max": [
+   0.959,
+   0.965,
+   0.654
+  ],
+  "min": [
+   -1.166,
+   -0.899,
+   -0.183
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_K": {
+  "dreiecke": 21691,
+  "max": [
+   0.832,
+   1.024,
+   1.009
+  ],
+  "min": [
+   -0.708,
+   -1.104,
+   -0.124
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_L": {
+  "dreiecke": 16720,
+  "max": [
+   0.693,
+   0.72,
+   0.52
+  ],
+  "min": [
+   -0.709,
+   -0.891,
+   -0.139
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
+ "SM_Flechten_Stamm": {
+  "dreiecke": 15086,
+  "max": [
+   1.414,
+   3.464,
+   1.405
+  ],
+  "min": [
+   -1.356,
+   -2.8,
+   0.247
+  ],
+  "quelle": "biotop",
+  "textur": "flechte"
+ },
  "SM_Gras_A": {
   "dreiecke": 7314,
   "max": [

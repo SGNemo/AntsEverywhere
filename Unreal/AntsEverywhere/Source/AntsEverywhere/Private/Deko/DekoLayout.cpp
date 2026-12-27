@@ -38,7 +38,8 @@ namespace Deko
 		"SM_Streu_A", "SM_Streu_B", "SM_Streu_C", "SM_Streu_D", "SM_Streu_E", "SM_Streu_F", "SM_Streu_G", "SM_Streu_H",
 		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G",
 		"SM_Broesel_A", "SM_Broesel_B", "SM_Broesel_C",
-		"SM_Erdstueck_A", "SM_Erdstueck_B", "SM_Erdstueck_C", "SM_Erdstueck_D" };
+		"SM_Erdstueck_A", "SM_Erdstueck_B", "SM_Erdstueck_C", "SM_Erdstueck_D",
+		"SM_Flechten_A", "SM_Flechten_B", "SM_Flechten_C", "SM_Flechten_D", "SM_Flechten_E", "SM_Flechten_F", "SM_Flechten_G", "SM_Flechten_H", "SM_Flechten_I", "SM_Flechten_J", "SM_Flechten_K", "SM_Flechten_L", "SM_Flechten_Stamm" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -66,7 +67,8 @@ namespace Deko
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel",
-		"krume", "krume", "krume", "krume", "krume", "krume", "krume" };
+		"krume", "krume", "krume", "krume", "krume", "krume", "krume",
+		"flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte" };
 
 	namespace
 	{
@@ -289,6 +291,20 @@ namespace Deko
 			q.up = m::normalize(float3(0.1f * (r1 - 0.5f), 1.0f, -0.35f));
 			q.yaw = r1 * TwoPi; q.tint = r2;
 			out.push_back(q);
+		}
+	}
+
+	void Flechten(std::vector<Inst>& all, size_t from)
+	{
+		for (size_t i = from, n = all.size(); i < n; i++)
+		{
+			Inst q = all[i];
+			if (q.tint > 1.0f) continue; // steht im Spritzwasser
+			if (q.mesh >= FelsA && q.mesh <= FelsF) q.mesh += FlechtenA - FelsA;
+			else if (q.mesh >= FelsG && q.mesh <= FelsL) q.mesh += FlechtenA + 6 - FelsG;
+			else if (q.mesh == Stamm) q.mesh = FlechtenStamm;
+			else continue;
+			all.push_back(q);
 		}
 	}
 
@@ -640,6 +656,7 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio) Flechten(out);
 		if (bio) // Moos wächst unter einem Blatt, nie hindurch, egal welche Regel es gesetzt hat
 		{
 			std::vector<float3> laub;

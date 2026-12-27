@@ -393,6 +393,7 @@ namespace Deko
 					else if (a < 0.58f && ab > 1.0f) Setzen(FalllaubA + (int)(b * 15.999f), u, d, 0.24f + 0.24f * g1, 0.35f, -0.15f);
 				}
 			}
+			Flechten(o.inst);
 		}
 	}
 }
