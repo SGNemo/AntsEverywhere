@@ -885,7 +885,7 @@ namespace AntSim
             const int3 w = d.x != 0 ? q + int3(d.x, 0, 0) : q + int3(0, 0, d.z), n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : int3(d.x, 0, d.z));
             if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
             if (!Passable(q)) continue; // hierher muss eine Ameise passen, sonst bliebe der Anfang liegen
-            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
+            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, down ? 3 : (int)p.galleryGap) < (down ? 8 : 12)) continue;
             deep |= down;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
             digPher[qi] = math::max(digPher[qi], down ? 14.0f : 5.0f);
