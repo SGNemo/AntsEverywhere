@@ -1208,6 +1208,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const bool bHold = bClosing && CloseWait < 1.5f && Pawn && Pawn->Mode() == EAntCamMode::Orbit && UnderGround(Pawn->GetActorLocation());
 	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
 	if (bHold) Pawn->BackOut();
+	// Aufs Tier gesprungen: Die Grube schließt sofort, sonst liefe die Kamera durch abgetragene Erde (PC-Lauf 4, 108_0)
+	else if (IsRiding() && S.MeshWindow) NestOpen = 0.f;
 	else
 	{
 		// Beim Mitlaufen ist die Erde zu. Nie weiter als eine Stufe voraus: sonst verschwand das letzte Loch auf einmal (PC-Runde 23)
@@ -1229,7 +1231,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 				const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Pawn->Target + Dir * D)));
 				return !SoilSys.Grid.InBounds(At) || Cut.IsCut(At, SoilSys.Grid.size) || SoilSys.Cells[SoilSys.Grid.Index(At)] == AntSim::CellType::Air;
 			};
-			float D = Pawn->Distance;
+			// Der Zielpunkt liegt oft in der Wand: Der Abstand zählt ab ihrer Oberfläche. Sonst stand die Kamera wenige Millimeter
+			// vor der Erde, alles war unscharf und schwarz (PC-Lauf 4, 107)
+			float Wall = 0.f;
+			for (float D = 0.05f; D < 6.f; D += 0.1f) if (!Free(D)) Wall = D;
+			float D = Pawn->Distance + Wall * FMath::Clamp((8.f - Pawn->Distance) / 4.f, 0.f, 1.f); // aus der Ferne unverändert
 			for (int32 i = 0; i < 200 && !(Free(D) && Free(D + 0.3f) && Free(D - 0.3f)); i++) D += 0.15f;
 			if (D > Pawn->Distance) Floor = D;
 		}
@@ -1855,6 +1861,9 @@ void AAntTerrarium::StopRide()
 	RideAnt = -1;
 	WatchWhat = 0;
 	CutDepth = CutBeforeRide;
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (RideDark > 0.f && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StopCameraFade();
+	RideDark = RideWait = 0.f;
 	if (Sim) Sim->Ride.Reset();
 }
 
@@ -1920,6 +1929,12 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	// Gestorben: auf einer anderen weiterlaufen (keine mehr da: die Steuerung geht zurück zum Terrarium)
 	const bool bGone = RideAnt >= S.World.Motion.Bodies.Length() || S.World.Ants.Ants[RideAnt].state == AntSim::AntState::Unborn;
 	if (!C || (bGone && !StartRide(false))) { StopRide(); return; }
+	// Kommt man aus dem geöffneten Nest, bleibt das Bild kurz schwarz, bis die Erde wieder zu ist, und blendet dann auf
+	RideWait = S.MeshWindow ? RideWait + DeltaSeconds : 0.f;
+	const float Dark = S.MeshWindow && RideWait < 4.f ? 1.f : FMath::Max(RideDark - DeltaSeconds / 0.35f, 0.f);
+	if (Dark > 0.f || RideDark > 0.f)
+		if (APlayerCameraManager* M = PC->PlayerCameraManager) M->SetManualCameraFade(Dark, FLinearColor::Black, false);
+	RideDark = Dark;
 	const AntSim::SoilSystem& Soil = S.World.Soil;
 	const AntSim::GridInfo& g = Soil.Grid;
 	const auto Solid = [&](const float3& At) {

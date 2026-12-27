@@ -371,6 +371,8 @@ namespace Deko
 			{
 				const bool pile = h[u] > ground[u] + 1, gap = full[u] > h[u] && full[u] > ground[u] + 1;
 				if (!pile && !gap) continue;
+				// Wo die Erde bis hierher abgetragen ist, hingen die Krümel als Kette frei vor der Kammer (PC-Lauf 4)
+				if (f.Cell(u, std::min(std::max(h[u] - 1, 0), win.Y - 1)) > d + 0.5f) continue;
 				BruchRng rng(u + 13001, d);
 				const int from = h[u], to = std::max(h[u] + 1, std::min(full[u], h[u] + 6));
 				for (int y = from; y < to; y++)

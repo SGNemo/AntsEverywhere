@@ -1,5 +1,6 @@
 // nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]   Kolonie rechnen und speichern
 // nestlab mitlaufen SPIELSTAND [Proben]                    Mitlauf-Kamera und freien Flug prüfen (AntRideCam.h)
+// nestlab steine SPIELSTAND                               Mitlauf-Kamera in Steinen oder außerhalb des Beckens?
 // nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
 #include "Bruch.h"
@@ -76,6 +77,40 @@ static void Erde(SimWorld& w, const NativeArray<byte>& cells, const CutInfo& cut
 }
 
 /// Mitlaufen und freier Flug nachrechnen: Ruhe des Bildes, Abstand zur Erde. Ameise 0 = Königin, -1 = zufällige.
+/// Wie oft säße die Mitlauf-Kamera in einem Stein, Stamm oder unter der Landschaft? Alle Tiere, einige Augenblicke.
+static int Steine(int c, char** v)
+{
+	std::ifstream in(v[2], std::ios::binary);
+	std::vector<char> b((std::istreambuf_iterator<char>(in)), {});
+	SoilSettings soil; AntSettings ants; MotionSettings mot; SimWorld w;
+	if (int e = SaveGame::Load((const byte*)b.data(), b.size(), w, &soil, &ants, &mot)) { std::printf("Laden: Fehler %d\n", e); return 1; }
+	const GridInfo g = w.Soil.Grid;
+	auto erde = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
+	auto stein = [&](const float3& p) { float best = 9; for (const DecoBody& d : w.Habitat.DecoBodies) { float a; float3 n; if (d.Distance((p - g.origin) / g.cell, a, n)) best = std::min(best, a); } return best; };
+	std::printf("Steine %d\n", (int)w.Habitat.DecoBodies.size());
+	int alle = 0, imStein = 0, kopfImStein = 0, inErde = 0, draussen = 0, gewaehlt = 0;
+	for (int k = 0; k < 1200; k++)
+	{
+		if (k % 3 == 0) w.Step(1);
+		w.Motion.ScheduleBodies(1.0f / 60.0f, &w.Ants, &w.Soil);
+		if (k < 120 || k % 120) continue;
+		for (int i = 0; i < w.Ants.Ants.Length(); i++)
+		{
+			const AntBody& B = w.Motion.Bodies[i];
+			if (!B.init || w.Ants.Ants[i].state == AntState::Unborn) continue;
+			AntCam::RideCam r; const AntCam::Pose p = r.Step(B, 0, 0, 0, 0, erde);
+			const int3 q = g.WorldToCell(p.pos);
+			const bool rein = stein(p.pos) < 0.05f, raus = !g.InBounds(q);
+			alle++; imStein += rein; kopfImStein += stein(B.head) < 0; inErde += erde(p.pos); draussen += raus;
+			AntCam::RideCam r2; const AntCam::Pose p2 = r2.Step(B, 0, 0, 0, 0, [&](const float3& x) { return erde(x) || stein(x) < 0.15f; });
+			gewaehlt += stein(p2.pos) < 0.05f;
+			if (rein || raus) std::printf("  %4d Kopf %.2f %.2f %.2f hoch %.2f Stein %.2f Kopf %.2f Boden %.2f %s\n", i, B.head.x, B.head.y, B.head.z, B.up.y, stein(p.pos), stein(B.head), q.x >= 0 && q.z >= 0 && q.x < g.size.x && q.z < g.size.z ? g.origin.y + g.cell * w.Soil.HeightMap[q.x + g.size.x * q.z] : -1.f, raus ? "außerhalb" : "");
+		}
+	}
+	std::printf("Blicke %d, Kamera im Stein %d (mit Rücksicht auf Steine %d), Kopf im Stein %d, in Erde %d, außerhalb %d\n", alle, imStein, gewaehlt, kopfImStein, inErde, draussen);
+	return 0;
+}
+
 static int Mitlaufen(int c, char** v)
 {
 	std::ifstream in(v[2], std::ios::binary);
@@ -394,6 +429,7 @@ int main(int c, char** v)
 	if (a == "rechnen" && c > 4) return Rechnen(c, v);
 	if (a == "zeigen" && c > 3) return Zeigen(c, v);
 	if (a == "seiten" && c > 2) return Seiten(v);
+	if (a == "steine" && c > 2) return Steine(c, v);
 	if (a == "mitlaufen" && c > 2) return Mitlaufen(c, v);
 	std::printf("nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]\nnestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]\nnestlab mitlaufen SPIELSTAND [Proben]\n");
 	return 2;
