@@ -38,7 +38,7 @@ SETS = ("rinde", "zweig", "stiel", "wurzel") + LEAF
 PFLANZE = {
     "halm": (((0.44, 0.56, 0.31), (0.62, 0.73, 0.40), 0.90, 0.26), 0.62, 0.24, 0.070),
     "gras": (((0.48, 0.60, 0.36), (0.66, 0.78, 0.46), 0.90, 0.22), 0.66, 0.24, 0.060),
-    "wedel": (((0.46, 0.52, 0.32), (0.84, 0.86, 0.50), 0.90, 0.32), 0.60, 0.12, 0.030),
+    "wedel": (((0.38, 0.45, 0.28), (0.66, 0.70, 0.41), 0.80, 0.34), 0.60, 0.12, 0.030),
     "kraut": (((0.42, 0.48, 0.28), (0.66, 0.70, 0.38), 0.84, 0.30), 0.52, 0.16, 0.030),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
@@ -546,7 +546,10 @@ float gross = w.R(q * 0.45) * 0.65 + w.R(q * 1.3) * 0.35;
 float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
 float grau = dot(Foto, float3(0.30, 0.59, 0.11));
 float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
-return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+c = lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27): Was heller ist als trockenes Gras, wird gedämpft
+float hell = dot(c, float3(0.30, 0.59, 0.11));
+return c * (min(hell, 0.20) + 0.40 * max(hell - 0.20, 0.0)) / max(hell, 1e-4);
 """
 
 MATT = ("halm", "gras", "wedel", "kraut")

@@ -30,8 +30,12 @@ namespace Deko
 		float Ton(float x, float t, float hell)
 		{
 			const int i = (((int)std::floor(x * 2.0f) % TonB) + TonB) % TonB, j = m::clamp((int)(t * 2.0f), 0, TonT - 1);
+			// Helle Halme und Steinchen im Foto geben keine weißen Häufchen
+			const unsigned char* q = TonKarte + 3 * (j * TonB + i);
+			const float l = (0.30f * (float)q[0] + 0.59f * (float)q[1] + 0.11f * (float)q[2]) * hell;
+			if (l > 48.0f) hell *= (48.0f + 0.35f * (l - 48.0f)) / l;
 			int s = 4;
-			for (int k = 0; k < 3; k++) s += m::clamp((int)((float)TonKarte[3 * (j * TonB + i) + k] * hell + 0.5f), 0, 127) << (7 * k);
+			for (int k = 0; k < 3; k++) s += m::clamp((int)((float)q[k] * hell + 0.5f), 0, 127) << (7 * k);
 			return (float)s;
 		}
 
@@ -76,7 +80,13 @@ namespace Deko
 		/// Links und hinten läuft das Bild andersherum: Sonst steht derselbe auffällige Stein in drei Ansichten
 		bool Spiegel(int seite) { return seite == UmlandLinks || seite == UmlandHinten; }
 		/// Ort im Bild (cm) zum Ort x entlang der Wand; M_Sand (Nestöffnung) rechnet genauso
-		float BildOrt(int seite, float x) { return (Spiegel(seite) ? -x : x) + 17.0f * (float)seite; }
+		/// Jede Seite zeigt ein eigenes Stück der 64 cm (vorn 51 bis 7, rechts 7 bis 19, hinten 19 bis 39, links 39 bis 51): Mit gleichen
+		/// Abständen lag dieselbe Mulde hinten und rechts (PC-Runde 27)
+		float BildOrt(int seite, float x)
+		{
+			constexpr float Ab[4] = { 51.0f, 7.0f, 39.0f, 51.0f }; // links, rechts, hinten, vorn
+			return (Spiegel(seite) ? -x : x) + Ab[m::clamp(seite, 0, 3)];
+		}
 
 		struct Spalte
 		{
@@ -234,6 +244,9 @@ namespace Deko
 					const float kd = 2.0f * Pi * z.Next();
 					if (kt < 0.5f || Fest(i, kt + 0.2f)) Setzen(KrumeA + (q & 1), kx, kt, m::max(0.02f, Vor(BildOrt(seite, kx), kt) - 0.12f * kg), kg, 0.7f * (h2 - 0.3f), 0.8f * (h1 - 0.5f), kd, h1);
 				}
+				// Auf dem Absatz oben liegen Krümel dicht an dicht, sonst schaut dort das Foto als helle glatte Platte heraus
+				if (const float hinaus = ueber * (0.1f + 0.95f * std::sqrt(d)); k % 2 == 0 && ueber > 0.10f)
+					Setzen(BroeselA + (int)(g * 2.999f), x + 0.15f * (a - 0.5f), 0.04f + 0.16f * d * d, hinaus, 0.50f + 0.35f * c1, 0.35f * d, 0.3f * (b - 0.5f), dreh, 0.35f * c1);
 				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
 				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
 			}
@@ -269,7 +282,9 @@ namespace Deko
 				const float x = (float)k * 0.045f + 0.4f * (z.Next() - 0.5f), a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
 				if (x < x0 + 0.1f || x > x1 - 0.1f || z.Next() < 0.65f * Weich(9.0f, 28.0f, m::max(-x, x - 20.0f))) continue;
 				const float t = 1.9f + 20.5f * a, w = BildOrt(seite, x), dicht = 0.86f + 0.80f * AntSim::noise::cnoise(float2(w * 0.23f, t * 0.31f + 40.0f));
-				if (e > dicht || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.8f) || !Fest(Suche(x), t - 0.8f) || !Fest(Suche(x + 0.8f), t) || !Fest(Suche(x - 0.8f), t)) continue;
+				// Im Foto stoßen hier zwei Aufnahmen fast gerade aneinander, das sah aus wie eine Naht
+				const float naht = m::max(0.0f, 1.0f - std::fabs(w - 64.0f * std::floor(w / 64.0f) - 29.65f) / 0.9f) * Weich(4.2f, 4.9f, t) * Weich(8.8f, 7.8f, t);
+				if (e > dicht + 1.5f * naht || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.8f) || !Fest(Suche(x), t - 0.8f) || !Fest(Suche(x + 0.8f), t) || !Fest(Suche(x - 0.8f), t)) continue;
 				Auflegen(ErdstueckA + (int)(b * 3.999f), x, t, -0.015f - 0.035f * d, 0.60f + 0.70f * c1, 2.0f * Pi * d, Ton(w, t, 0.90f + 0.20f * b));
 			}
 			// Einzelne kräftige Wurzeln: Glied an Glied der Wand nach, gut zur Hälfte in der Erde. Mal tauchen sie ganz ein, zur Spitze werden sie dünn
