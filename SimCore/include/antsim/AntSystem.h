@@ -144,6 +144,7 @@ namespace AntSim
         float LateRatio() const; // Hohlraum im Verhältnis zu dem, der als Anfang gilt
         float DeepFirst() const; // Vorrang des Schachts, für sehr große Kolonien höher
         float RoomWork() const; // 0..1: wie viel Arbeit angefangene Kammern bieten
+        int EntrancesMissing = 0; // so viele Nesteingänge fehlen dem Alter der Kolonie nach noch (StartGalleries)
         float Deepen = 1.0f;
 
         // (in C# privat)

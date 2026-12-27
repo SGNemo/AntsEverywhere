@@ -79,6 +79,7 @@ namespace AntSim
         uint seed = 0;
         byte tasksOn = 0;                  // Arbeitsteilung an: wache Ruhende zählt TaskZoneJob
         float digDemand = 0.0f;
+        int* entrancesMissing = nullptr; // Ausgabe: so viele Eingänge fehlen noch
         const Habitat* habitat = nullptr;  // Wärmefeld der festen Umgebung, nullptr = Temperatur nur nach Tiefe
         PassMemo* passable = nullptr;      // Merkzettel für Passable, nullptr = jedes Mal nachsehen
         NativeArray<byte> cells;          // [ReadOnly]

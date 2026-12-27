@@ -177,6 +177,7 @@ namespace AntSim
         float galleryNest = 60.0f;        // ... höchstens eins je so vielen mm³ Nest, damit ein junges Nest nicht auf einmal überall wächst (Annahme)
         float galleryLoop = 0.0f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
         float galleryUp = 2.65f;          // so viele weitere Nesteingänge haben 200 Tiere nach einem Tag, mehr mit der Wurzel aus dem Alter und schwächer mit der Zahl, höchstens 8 (Leckie 2025: 3 bis 4 Eingänge nach einem Tag, 8 nach sieben)
+        float entranceDemand = 0.2f;       // solange noch Eingänge fehlen, wird auch im fertigen Nest mit diesem kleinen Reiz weitergegraben, höchstens 6 % über die Zielgröße (Annahme, Leckie 2025: Eingänge kommen bis zum siebten Tag dazu), 0 = aus
         float entranceApart = 33.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
