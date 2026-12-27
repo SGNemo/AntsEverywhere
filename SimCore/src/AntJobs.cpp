@@ -1410,7 +1410,7 @@ namespace AntSim
         // und meist länglich (echte Kammern: bauchig bis langgezogen, García Ibarra 2023, Lasius neoniger).
         float u = rng.NextFloat();
         float r = math::lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
-        if (rng.NextFloat() < 0.2f) r *= 1.4f;
+        if (rng.NextFloat() < 0.2f) r *= 1.5f;
         float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
         r *= ChamberUtil::DepthScale(depth / soil);
         // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
