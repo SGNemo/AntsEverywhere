@@ -109,7 +109,7 @@ namespace Deko
 
 	/// Oberfläche über der Säule, über 5 x 5 Säulen weich gemittelt: Höhe in Zellen und Hochachse. Schächte zählen nicht mit.
 	/// Zurück kommt, wie groß ein Fleck mit Halbmesser rand (Zellen) höchstens sein darf (Anteil), damit er auf Graten nicht übersteht.
-	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, AntSim::float3& up);
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, AntSim::float3& up, bool anfang = false);
 	/// Halbmesser eines Krümelflecks in cm bei Größe 1, 0 = einzelner Krümel
 	inline float Fleckrand(int mesh) { return mesh >= TeppichA && mesh <= TeppichC ? 0.35f : mesh >= KoernerA && mesh <= KoernerD ? 0.18f : 0.0f; }
 
