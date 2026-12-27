@@ -172,6 +172,37 @@ namespace AntCam
 			return std::min(Want, D - 0.1f);
 		}
 
+		/// Wie viel von einem Tier ist zu sehen (0 bis 1)? Zählt nur, was andere Leiber verdecken; dicht vor der Kamera zählt mehr.
+		template <class TBodies>
+		static float Seen(const float3& Eye, const TBodies& Bodies, int Count, int Self)
+		{
+			const auto& B = Bodies[Self];
+			float Sum = 0.f;
+			for (int p = 0; p < 6; p++)
+			{
+				const float3 To = p < 1 ? B.head : p < 3 ? m::lerp(B.head, B.thorax, 0.5f * p) : m::lerp(B.thorax, B.gaster, (p - 2) / 2.5f);
+				const float3 W = To - Eye;
+				const float L = std::max(m::length(W), 1e-4f);
+				bool bFree = true;
+				for (int i = 0; i < Count && bFree; i++)
+				{
+					if (i == Self || !Bodies[i].init) continue;
+					const float K = Bodies[i].scale > 0.f ? Bodies[i].scale : 1.f;
+					if (m::length(Bodies[i].thorax - Eye) > L + 0.5f) continue;
+					const float3 Part[3] = { Bodies[i].head, Bodies[i].thorax, Bodies[i].gaster };
+					const float Wide[3] = { 0.06f, 0.05f, 0.09f };
+					for (int k = 0; k < 3 && bFree; k++)
+					{
+						const float3 Q = Part[k] - Eye;
+						const float S = std::clamp(m::dot(Q, W) / L, 0.f, L - 0.05f);
+						bFree = m::length(Q - W * (S / L)) > Wide[k] * K + 0.02f;
+					}
+				}
+				Sum += bFree ? 1.f : 0.f;
+			}
+			return Sum / 6.f;
+		}
+
 		/// Ein Bild weiter. Target = worauf sie schaut, Dist = gewünschter Abstand (cm).
 		/// Bodies/Count: wer im Weg steht, zählt gegen einen Platz. Self = die Beobachtete (-1 = keine).
 		template <class TBodies, class TSolid>
@@ -188,7 +219,7 @@ namespace AntCam
 			if (bNew || wait <= 0.f || !Free(seat))
 			{
 				float Best = -1e9f; float3 Pick = seat;
-				for (int e = 0; e < 4; e++)
+				for (int e = 0; e < (Self < 0 ? 4 : 5); e++)
 					for (int a = 0; a < 24; a++)
 					{
 						const float El = 0.3f + 0.3f * e, Az = 0.2617994f * a;
@@ -198,11 +229,18 @@ namespace AntCam
 						float Score = 3.f * L / Dist - 0.4f * std::fabs(El - 0.6f);
 						for (int i = 0; i < Count; i++)
 						{
-							if (i == Self || !Bodies[i].init) continue;
+							if (Self >= 0 || !Bodies[i].init) continue;
 							const float3 Q = Bodies[i].thorax - From;
 							const float S = m::dot(Q, D);
 							if (S > 0.25f && S < L + 0.2f && m::length(Q - D * S) < 0.12f) Score -= S > L - 0.15f ? 0.8f : 0.3f; // dicht vor der Kamera stört am meisten
 						}
+						{
+							// Aus einem Gang heraus sähe man die Kammer nur durch ein Loch: auch schräg zur Seite muss es frei sein
+							const float3 Side = m::normalizesafe(m::cross(float3(0, 1, 0), D), float3(1, 0, 0)), Over = m::cross(D, Side);
+							for (const float3& O : { Side, Side * -1.f, Over, Over * -1.f })
+								Score += 0.5f * std::max(Clear(From + D * L, m::normalizesafe(O * 0.45f - D, D * -1.f), 0.6f * L, Solid), 0.f) / (0.6f * L);
+						}
+						if (Self >= 0) Score += 4.f * Seen(From + D * L, Bodies, Count, Self) - 1.f * std::fabs(L / Dist - 1.f);
 						if (!bNew && m::dot(D, m::normalizesafe(seat, D)) > 0.95f) Score += 0.8f; // lieber stehen bleiben
 						if (Score > Best) { Best = Score; Pick = D * L; }
 					}
