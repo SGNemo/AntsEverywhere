@@ -158,7 +158,7 @@ namespace AntSim
         float galleryFrom = 25.0f;        // ... ab dieser Nesttiefe (mm) wächst das Nest nur noch über Galerien und Kammern, vorher als Schacht (Annahme)
         float galleryFromCrowd = 60.0f;   // ... ab 1000 Tieren erst ab dieser Tiefe (mm), dazwischen gleitend: sonst fehlen in Echtzeit die Sammlerinnen (Test 17)
         float galleryDeep = 1.0f;         // ... und so oft geht es am tiefsten Ende schräg weiter hinab, solange das Nest noch tiefer werden soll (Annahme)
-        float galleryCrew = 8.0f;        // ... auf so viele Arbeiterinnen kommt ein offenes Gang-Ende (dazu zwei), an dem gegraben wird (Annahme)
+        float galleryCrew = 10.0f;       // ... auf so viele Arbeiterinnen kommt ein offenes Gang-Ende (dazu zwei), an dem gegraben wird (Annahme)
         float galleryWander = 0.3f;       // ... und sie winden sich: so oft (je mm) weicht der Gang um 1 mm zur Seite aus, halb so oft in der Höhe (Annahme), 0 = schnurgerade
         float galleryGap = 6.0f;          // ... mit so vielen mm Erde bis zum nächsten Hohlraum, wenn es geht (Annahme)
         float galleryOut = 6.0f;          // ... und eher vom Schacht weg (Annahme), 0 = gleich gern in jede Richtung
@@ -210,7 +210,7 @@ namespace AntSim
         float nicheFrom = 0.0f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         int chamberBook = 23;             // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
-        float tunnelBook = 50.0f;         // ... ebenso im Gang: so viele Zellen des Gang-Endes treibt eine Handlung höchstens voran (Annahme; Nachbau von Toffin 2009 im Zeitraffer), 1 = aus
+        float tunnelBook = 61.0f;         // ... ebenso im Gang: so viele Zellen des Gang-Endes treibt eine Handlung höchstens voran (Annahme; Nachbau von Toffin 2009 im Zeitraffer), 1 = aus
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.5f;
         float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
