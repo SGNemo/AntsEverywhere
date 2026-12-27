@@ -17,7 +17,8 @@ if "%~1"=="" goto los
 if /i "%~1"=="still" set "WARTEN=rem"
 if /i "%~1"=="test" set "ART=Development"
 if /i "%~1"=="test" set "NAME=AntsEverywhere-Test"
-shift
+rem /1: %0 bleibt stehen, sonst zeigt %~dp0 unten auf den falschen Ordner
+shift /1
 goto argumente
 :los
 set "UE=G:\UnrealEngine\UE_5.9"

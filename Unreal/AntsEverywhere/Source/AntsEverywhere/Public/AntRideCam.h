@@ -6,6 +6,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <vector>
 #include "antsim/umath.h"
 
 namespace AntCam
