@@ -176,3 +176,9 @@ if PX == 64:
         o.write("// Aus Tools/Deko/erdwand_backen.py: Höhe der Erdwand in 1/255 von %.2f cm, %d x %d Werte je 1 mm, Zeile 0 = Oberfläche\n" % (HUB, BREIT * 10, TIEF * 10))
         for z in k:
             o.write(",".join(map(str, z)) + ",\n")
+    # Farbe des Fotos je 5 mm für die Krümel und Brocken, die auf der Wand liegen (Erdwand.cpp, Ton)
+    ton = np.stack([np.asarray(Image.fromarray(np.clip(f[..., c], 0, 1).astype(np.float32)).resize((BREIT * 2, TIEF * 2), Image.BOX)) for c in range(3)], -1)
+    with open(os.path.join(UE, "Source", "AntsEverywhere", "Private", "Deko", "ErdwandTon.inc"), "w") as o:
+        o.write("// Aus Tools/Deko/erdwand_backen.py: Farbe der Erdwand (rot, grün, blau; Wurzel der Helligkeit mal 127), %d x %d Werte je 5 mm\n" % (BREIT * 2, TIEF * 2))
+        for z in (np.sqrt(ton) * 127 + 0.5).astype(int):
+            o.write(",".join(map(str, z.ravel())) + ",\n")

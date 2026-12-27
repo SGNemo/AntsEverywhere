@@ -906,47 +906,7 @@ namespace AntVis
             MK_Tube(md, 5, 6, [sd](float t) { return float3(0.16f * sd, 0.24f + 0.10f * t, -0.62f - 0.18f * t); }, [](float t) { float v = 0.07f * (1.0f - 0.8f * t) * MK_Cap(t, 0.15f); return float2(v, v); }, MK_Mask(1, 0, 0, 0));
     }
 
-    static void MK_CricketBodyShape(MeshData& md, int detail)
-    {
-        // Kleine Grille (Nymphe): großer runder Kopf, sattelförmiger Halsschild, geringelter Hinterleib, zwei Cerci
-        const int rings = detail == 0 ? 20 : 8, segs = detail == 0 ? 20 : 8;
-        MK_Grid(md, detail == 0 ? 40 : 14, detail == 0 ? 48 : 14, [](float t, float a)
-            {
-                float z = -1.0f + 2.0f * t, r = std::sqrt(m::max(0.0f, 1.0f - z * z));
-                return float3(0.125f * r * std::cos(a), 0.01f + 0.135f * r * std::sin(a), 0.40f + 0.095f * z);
-            },
-            [](float, float, float3 p) // dunkle Querbinden zwischen den Augen, Flecken auf der Stirn
-            {
-                float y = p.y - 0.01f;
-                float band = m::max(MK_Smooth(0.034f, 0.004f, std::fabs(y - 0.055f)), MK_Smooth(0.030f, 0.0f, std::fabs(y - 0.0f)) * 0.55f);
-                float lines = 0.6f * MK_Smooth(0.0f, 1.0f, std::sin(60.0f * p.x + 1.57f)) * MK_Smooth(0.07f, 0.11f, y);
-                return MK_Mask(m::saturate(0.12f + 0.75f * m::max(band, lines)), 0, 0, 0);
-            });
-        for (int sd = -1; sd <= 1; sd += 2)
-        {
-            MK_Ellipsoid(md, float3(0.108f * sd, 0.045f, 0.415f), float3(0.030f, 0.046f, 0.040f), 8, 10, MK_Mask(1, 1, 0, 0));
-            MK_Tube(md, 8, 6, [sd](float t) { return float3((0.045f + 0.09f * t) * sd, -0.02f + 0.03f * t, -0.47f - 0.22f * t); }, [](float t) { float v = 0.012f * (1.0f - 0.7f * t) * MK_Cap(t, 0.1f); return float2(v, v); }, MK_Mask(0, 0, 0, 1)); // Cerci
-            MK_Tube(md, 6, 6, [sd](float t) { return float3(0.05f * sd, -0.09f - 0.07f * t, 0.45f - 0.02f * t); }, [](float t) { float v = 0.013f * MK_Cap(t, 0.2f); return float2(v, v); }, MK_Mask(0, 0, 0, 1)); // Taster
-        }
-        MK_Grid(md, rings, segs, [](float t, float a) // Halsschild
-            {
-                float w = 0.142f * MK_Cap(t, 0.10f) * (1.0f - 0.05f * std::cos(2.0f * MK_Pi * t));
-                return float3(w * std::cos(a), 0.012f + 0.92f * w * std::sin(a), 0.13f + 0.215f * t);
-            },
-            [](float t, float a, float3 p) { return MK_Mask(m::saturate(MK_Smooth(0.12f, 0.02f, t) + 0.45f * MK_Smooth(0.55f, 0.9f, std::sin(3.0f * a + 14.0f * p.z))), 0, 0, 0); });
-        MK_Grid(md, detail == 0 ? 60 : 16, segs, [](float t, float a) // Hinterleib mit 9 Ringen
-            {
-                float u = 1.0f - t, f = m::frac(u * 9.0f);
-                float w = 0.138f * (1.0f - 0.62f * std::pow(m::max(0.0f, u), 2.6f)) * MK_Cap(t, 0.05f) * (1.0f + 0.05f * (f - 0.5f));
-                return float3(w * std::cos(a), 0.005f - 0.03f * u + 0.95f * w * std::sin(a), 0.16f - 0.66f * u);
-            },
-            [](float t, float a, float3 p)
-            {
-                float f = m::frac((1.0f - t) * 9.0f), back = MK_Smooth(-0.2f, 0.3f, std::sin(a));
-                float mid = MK_Smooth(0.022f, 0.010f, std::fabs(p.x)) * back;  // helle Mittellinie
-                return MK_Mask(m::saturate((0.35f + 0.65f * MK_Smooth(0.5f, 0.85f, f)) * back - mid), 0, 0, 0);
-            });
-    }
+#include "GrilleFormen.inl"
 
     // ---- Marienkäfer (Coccinella septempunctata, 7 mm lang, 5,5 mm breit), Einheit = Körperlänge. Maske: R = weiße Zeichnung (weicher Verlauf, Kante bei 0,5 zieht das Material), G = Auge, A = Beine/Fühler
 
@@ -1239,6 +1199,12 @@ namespace AntVis
             case Part::BeetleHead: return "KaeferKopf";
             case Part::BeetleElytronL: return "KaeferDeckfluegelLinks";
             case Part::BeetleElytronR: return "KaeferDeckfluegelRechts";
+            case Part::CricketThigh: return "GrilleSprungschenkel";
+            case Part::CricketShin: return "GrilleSprungschiene";
+            case Part::CricketFemur: return "GrilleSchenkel";
+            case Part::CricketTibia: return "GrilleSchiene";
+            case Part::CricketFoot: return "GrilleFuss";
+            case Part::CricketFeeler: return "GrilleFuehler";
             default: return "?";
         }
     }
@@ -1250,6 +1216,7 @@ namespace AntVis
             case Part::Egg: case Part::Larva: case Part::Cocoon:
             case Part::Aphid: case Part::Prey: case Part::Feces: case Part::Mold:
             case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody:
+            case Part::CricketThigh: case Part::CricketShin: case Part::CricketFemur: case Part::CricketTibia: case Part::CricketFoot: case Part::CricketFeeler:
             case Part::BeetleBody: case Part::BeetleHead: case Part::BeetleElytronL: case Part::BeetleElytronR: return 1;
             case Part::Honey: return 2;
             case Part::Grain: return 3;
@@ -1306,6 +1273,12 @@ namespace AntVis
             case Part::WormHead: MK_WormHeadShape(md, detail); break;
             case Part::WormTail: MK_WormTailShape(md, detail); break;
             case Part::CricketBody: MK_CricketBodyShape(md, detail); break;
+            case Part::CricketThigh: MK_CricketThighShape(md, detail); break;
+            case Part::CricketShin: MK_CricketShinShape(md, detail); break;
+            case Part::CricketFemur: MK_CricketLegShape(md, detail, false); break;
+            case Part::CricketTibia: MK_CricketLegShape(md, detail, true); break;
+            case Part::CricketFoot: MK_CricketFootShape(md, detail); break;
+            case Part::CricketFeeler: MK_CricketFeelerShape(md, detail); break;
             case Part::BeetleBody: MK_BeetleBodyShape(md, detail); break;
             case Part::BeetleHead: MK_BeetleHeadShape(md, detail); break;
             case Part::BeetleElytronL: MK_ElytronShape(md, detail, -1.0f); break;

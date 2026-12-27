@@ -308,6 +308,17 @@ namespace Deko
 				if (!Frei2(p, halm ? 0.8f : 0.25f)) continue;
 				Setzen(halm ? HalmA + (int)(b * 4.999f) : GrasA + (int)(b * 7.999f), u, d, gross, 0.26f, 0.03f);
 			}
+			// Mittelgrund: Weit hinten stehen hohe Farne und Horste in Gruppen. Von scharfem Gras sprang der Blick sonst direkt auf das Waldfoto
+			for (int k = 0, n = Anzahl(420, 27.0f, Weit - 2.0f); k < n; k++)
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next();
+				if (!Ort(27.0f, Weit - 2.0f, 3.0f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				if (c1 > m::saturate(0.32f + 1.3f * AntSim::noise::cnoise(p * 0.075f + 83.0f)) || !Frei2(p, 0.5f)) continue;
+				const float fern = Weich(26.0f, Weit, ab);
+				if (a < 0.45f) Setzen(WedelA + (int)(b * 2.999f), u, d, 2.6f + 2.2f * fern * (0.5f + a), 0.18f, 0.02f);
+				else Setzen(b < 0.35f ? HalmA + (int)(b / 0.35f * 4.999f) : GrasA + (int)((b - 0.35f) / 0.65f * 7.999f), u, d, 3.2f + 2.6f * fern * a, 0.20f, 0.03f);
+			}
 			for (int k = 0, n = Anzahl(1500, 0.4f, Weit - 4.0f); k < n; k++) // niedrige Kräuter zwischen Laub und Moos
 			{
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
@@ -343,6 +354,44 @@ namespace Deko
 				if (!Ort(0.3f, 14.0f, 0.4f)) continue;
 				if (ab < 0.4f || !Frei(f.Punkt(s, u, d), 0.2f)) continue;
 				Setzen(TeppichA + (int)(b * 2.999f), u, d, 0.9f + 0.05f * ab, 0.0f, 0.004f);
+			}
+			// Übrig blieben glatte kahle Flecken von 1 bis 4 cm (PC-Runde 27). Was schon liegt, wird in ein Raster eingetragen, die Lücken
+			// bekommen echte Krümelhäufchen und feine Streu. So wächst die Zahl der Teile nur dort, wo man Erde sieht
+			{
+				constexpr float Feld = 0.45f, Rand = 27.0f;
+				const float gx = f.x0 - Rand, gy = f.z0 - Rand;
+				const int nx = (int)((f.x1 - f.x0 + 2.0f * Rand) / Feld) + 1, ny = (int)((f.z1 - f.z0 + 2.0f * Rand) / Feld) + 1;
+				std::vector<unsigned char> voll((size_t)nx * (size_t)ny, 0);
+				auto Decke = [&](float2 p, float r)
+				{
+					for (int j = m::max(0, (int)((p.y - r - gy) / Feld)); j <= m::min(ny - 1, (int)((p.y + r - gy) / Feld)); j++)
+						for (int i = m::max(0, (int)((p.x - r - gx) / Feld)); i <= m::min(nx - 1, (int)((p.x + r - gx) / Feld)); i++)
+						{
+							const float2 q(gx + ((float)i + 0.5f) * Feld - p.x, gy + ((float)j + 0.5f) * Feld - p.y);
+							if (q.x * q.x + q.y * q.y <= r * r) voll[(size_t)(i + nx * j)] = 1;
+						}
+				};
+				for (const Inst& i : o.inst)
+				{
+					// deckender Halbmesser bei Größe 1: Laub und Moos ganz, Gras nur am Fuß
+					const float r = i.mesh >= StreuA && i.mesh <= StreuH ? 2.2f : i.mesh >= FalllaubA && i.mesh <= FalllaubP ? 0.9f : i.mesh >= MoosA && i.mesh <= MoosA + 3 ? 0.55f : i.mesh >= GrasA && i.mesh <= GrasH ? 0.16f : 0.0f;
+					if (r > 0.0f) Decke(float2(i.pos.x, i.pos.z), r * i.scale);
+				}
+				for (const Platz& b : belegt) Decke(b.p, 0.5f * b.r);      // Felsen sind nicht rund: Dicht an ihrem Fuß blieb ein kahler Ring
+				for (int k = 0, nah = Anzahl(16000, 0.12f, 7.0f), n = nah + Anzahl(20000, 7.0f, 25.0f); k < n; k++)
+				{
+					if (!(k < nah ? Ort(0.12f, 7.0f, 0.25f) : Ort(7.0f, 25.0f, 0.4f))) continue;
+					const float a = z.Next(), b = z.Next(), g1 = z.Next();
+					const float2 p = f.Punkt(s, u, d);
+					const int i = (int)((p.x - gx) / Feld), j = (int)((p.y - gy) / Feld);
+					if (i < 0 || j < 0 || i >= nx || j >= ny || voll[(size_t)(i + nx * j)] || !BachFrei(p, 0.1f)) continue;
+					const float gross = (k < nah ? 0.62f : 0.95f) + 0.55f * g1;
+					Decke(p, 0.36f * gross);
+					Setzen(BroeselA + (int)(b * 2.999f), u, d, gross, 0.10f, 0.030f);
+					if (a < 0.30f) Setzen(RindenkruemelA + (int)(b * 1.999f), u, d, 0.25f + 0.45f * g1, 0.25f, -0.03f);
+					else if (a < 0.48f && ab > 1.0f) Setzen(NadelA + (int)(b * 1.999f), u, d, 0.6f + 0.6f * g1, 0.10f, -0.05f);
+					else if (a < 0.58f && ab > 1.0f) Setzen(FalllaubA + (int)(b * 15.999f), u, d, 0.24f + 0.24f * g1, 0.35f, -0.15f);
+				}
 			}
 		}
 	}

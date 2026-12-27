@@ -169,8 +169,10 @@ def blattbilder(name, asset, mass, normal=None, adern=0.0):
     arm = rd("_arm_", mass)
     if asset == "celandine_01":          # Blattadern: im Foto kaum zu sehen, die Blätter sahen aus wie aus Kunststoff
         l = farbe.mean(-1)
-        d = 1.0 * (nd.gaussian_filter(l, mass / 1600) - nd.gaussian_filter(l, mass / 170)) + 0.8 * (nd.gaussian_filter(l, mass / 1000) - nd.gaussian_filter(l, mass / 60))
-        farbe = farbe * (1 + 1.0 * np.clip(d / np.maximum(l, 12), -0.3, 0.45))[..., None]
+        # Adern nur zart und das fleckige Gewebe ruhiger: Mit starken Adern sah es im Spiel aus wie aufgemalt (PC-Runde 27)
+        d = 0.30 * (nd.gaussian_filter(l, mass / 1600) - nd.gaussian_filter(l, mass / 170))
+        ruhig = nd.gaussian_filter(l, mass / 90)
+        farbe = farbe * ((0.45 * l + 0.55 * ruhig) / np.maximum(l, 4)).clip(0.45, 2.0)[..., None] * (1 + np.clip(d / np.maximum(l, 12), -0.10, 0.14))[..., None]
     speichern = lambda a, art, **kw: Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(os.path.join(b.OUT, "%s_%s.jpg" % (name, art)), **kw)
     speichern(farbe, "farbe", quality=90)
     speichern(nor, "normal", quality=88, subsampling=0)

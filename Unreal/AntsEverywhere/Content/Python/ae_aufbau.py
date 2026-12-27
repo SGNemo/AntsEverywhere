@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 135  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 136  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -435,7 +435,7 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 	float3 gHin = gQuer ? float3(Grube < 0.5 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, Grube < 1.5 ? 1.0 : -1.0, 0.0);
 	bool gSpiegel = Grube > 0.5 && Grube < 2.5;           // links und hinten läuft das Bild andersherum (BildOrt in Erdwand.cpp)
 	if (gSpiegel) { gx = -gx; gu = -gu; }
-	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 0.0 : Grube < 2.5 ? 34.0 : 17.0), gd, gt), gz = float3(dot(rz, gu), dot(rz, gHin), -rz.z), gpx = ddx(gp), gpy = ddy(gp);
+	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 51.0 : Grube < 2.5 ? 39.0 : 7.0), gd, gt), gz = float3(dot(rz, gu), dot(rz, gHin), -rz.z), gpx = ddx(gp), gpy = ddy(gp);
 	float3 ga3 = abs(gz), gAchse = ga3.y >= max(ga3.x, ga3.z) ? float3(0.0, 1.0, 0.0) : ga3.z >= ga3.x ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
 	float3 gq = gz * (3.0 / max(ga3.x, max(ga3.y, ga3.z))), gE = gAchse.zxy, gF = gAchse.yzx;
 	float2 gs = float2(dot(gq, gE), dot(gq, gF)), gl0 = floor(gs), gg = gs - gl0;
@@ -696,7 +696,10 @@ SEITE(g3.z, ky, R, (A * sign(Hang1.y)))
 #else
 c = Farbe; fug = float3(Arh.rg, 0.0);
 #endif
-float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
+// Wo das Foto sich trotzdem zöge (Zug, schmale steile Stellen), bleibt von ihm nur die Farbe der Umgebung. Die Form geben dort die
+// Krümelfotos, und die liegen nach der Steigung genau an diesem Punkt auf
+float3 nf = normalize(A - R * Fein.x - U * Fein.y);
+float3 w = pow(abs(normalize(lerp(n, nf, Zug))), float3(4.0, 4.0, 4.0));
 w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
 float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
 float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
@@ -714,10 +717,13 @@ LAGE(w.x, q.yz, z.yz, float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.y, q.xz, z.xz, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
 #undef LAGE
-float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = 0.75 * nah;
+float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = max(0.75 * nah, 1.15 * Zug);
+c = lerp(c, Texture2DSampleLevel(Bild, BildSampler, float2(UV.x, clamp(UV.y, 0.01, 0.99)), 5.3).rgb, 0.94 * Zug);
+fug.rg = lerp(fug.rg, float2(0.85, 0.92), 0.94 * Zug); mikro *= 1.0 - Zug;
 c *= lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
 c *= lerp(1.3, 1.0, smoothstep(0.02, 0.08, dot(c, float3(0.2126, 0.7152, 0.0722)))); // Humus unter dem Gras blieb fast schwarz (PC-Runde 26)
-float3 rel = normalize(lerp(n, Relief, max(g3.x, 0.25)));
+c *= lerp(0.50, 1.0, smoothstep(0.004, 0.030, UV.y + 0.012 * (krume - 1.0))); // oberste 1,5 cm: Wurzelfilz und Humus. Als helle Platten schauten sie zwischen den Krümeln heraus (PC-Runde 27)
+float3 rel = normalize(lerp(normalize(lerp(n, nf, 0.7 * Zug)), Relief, max(g3.x, 0.25) * (1.0 - 0.94 * Zug)));
 Hang = normalize(rel + mikro + (g - n * dot(g, n)) * 0.9 * stark);
 Schatten = fug.r * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
 Rau = lerp(max(fug.g, 0.80), 0.92, stark);
@@ -741,6 +747,10 @@ def erdwand_material(tex):
     for k in "rgba":
         steht.set_editor_property(k, k == "r")
     MEL.connect_material_expressions(kanal(2, 650), "", steht, "")
+    zug = expr(m, unreal.MaterialExpressionComponentMask, -1100, 750)
+    for k in "rgba":
+        zug.set_editor_property(k, k == "g")
+    MEL.connect_material_expressions(kanal(2, 650), "", zug, "")
 
     def bild(t, art, y, name):
         e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
@@ -759,7 +769,7 @@ def erdwand_material(tex):
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     ein = (("Farbe", bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe"), "RGB"), ("Relief", welt, ""), ("Arh", bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit"), "RGB"),
-           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
+           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("Zug", zug, ""), ("Fein", kanal(3, 850), ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
            ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""), ("T", expr(m, unreal.MaterialExpressionVertexTangentWS, -1000, 650), ""),
            ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Farbe_Seite"), ""),
            ("BildN", tex_object(m, tex["wandN"], S.SAMPLERTYPE_NORMAL, -1000, 850, "Relief_Seite"), ""), ("BildA", tex_object(m, tex["wandARH"], S.SAMPLERTYPE_MASKS, -1000, 1000, "Schatten_Seite"), ""),

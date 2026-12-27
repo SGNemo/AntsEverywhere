@@ -305,9 +305,7 @@ prey = lerp(prey, float3(0.090, 0.050, 0.022), VA);
 prey = lerp(prey, float3(0.030, 0.018, 0.010), VB);           // Borsten
 // Art (D1): 0 Fliege, 0,5 Mehlwurm (bernsteinfarben, glatt), 1 Grille (sandbraun, dunkel gezeichnet)
 float3 worm = lerp(lerp(float3(0.30, 0.125, 0.030), float3(0.075, 0.026, 0.009), VR), float3(0.28, 0.125, 0.036), VA);
-float3 cricket = lerp(lerp(float3(0.175, 0.102, 0.050), float3(0.026, 0.016, 0.010), VR), float3(0.140, 0.080, 0.038), VA);
-cricket = lerp(cricket, float3(0.010, 0.008, 0.006), VG);
-prey = D1 > 0.75 ? cricket : (D1 > 0.25 ? worm : prey);
+prey = D1 > 0.25 ? worm : prey; // die Grille (D1 1) bekommt ihre Zeichnung weiter unten
 prey *= 0.88 + 0.24 * D2;
 prey = lerp(prey, float3(0.07, 0.055, 0.04) + prey * 0.2, D0); // zerkaut/alt: graubraun
 // Kotfleck (Toilettenecke): dunkelbraun, frisch feucht glänzend, alt (D1) trocken und matt
@@ -335,12 +333,13 @@ if (kaefer)
     col = D0 > 0.5 ? deck : koerper;
 }
 // Feine Zeichnung (sonst glatt wie Plastik): Insekten, Fettkörper der Larve, gesponnene Seide des Kokons
+bool grille = D3 > 4.5 && D3 < 5.5 && D1 > 0.75;
 float3 q = LP;
-float dichte = D3 < 1.5 ? 6.0 : (D3 < 2.5 ? 13.0 : (D3 < 3.5 ? 11.0 : (kaefer ? 42.0 : 13.0)));
+float dichte = D3 < 1.5 ? 6.0 : (D3 < 2.5 ? 13.0 : (D3 < 3.5 ? 11.0 : (kaefer ? 42.0 : (grille ? 30.0 : 13.0))));
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
 float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0012 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 * (1.0 - 0.9 * VA) : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0012 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? (grille ? 0.0011 : 0.0014) * (1.0 - 0.9 * VA) : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
 if (D3 < 1.5) col *= 1.0 + 0.22 * grainy * dotter;
 else if (D3 < 2.5)
@@ -370,9 +369,19 @@ else if (D3 < 3.5)
     col *= (0.88 + 0.24 * grainy) * (1.0 - VR * 0.5);     // Seide ist fleckig wie Pergament, nicht glatt wie eine Bohne
     col = lerp(col, col * 1.22 + 0.010, faden * (1.0 - VR));
 }
-if (D3 > 3.5 && D3 < 5.5)
+if (grille)
 {
-    float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
+    // Zeichnung der Grille: Die Ränder der Flecken zerfallen in feine Sprenkel, dazu Poren. Die Ecken-Farbe allein war dafür zu grob
+    float dunkel = smoothstep(0.05, 1.15, VR * 0.95 + 0.80 * (gross - 0.42) * (1.0 - VB));
+    float3 hell = float3(0.200, 0.110, 0.045) * (0.45 + 1.1 * gross);
+    float3 haut = lerp(lerp(hell, float3(0.082, 0.040, 0.017), smoothstep(0.05, 0.55, dunkel)), float3(0.020, 0.011, 0.007), smoothstep(0.40, 0.95, dunkel));
+    haut = lerp(haut, float3(0.105, 0.058, 0.025), VB);
+    haut = lerp(haut, float3(0.010, 0.008, 0.006), VG) * (0.88 + 0.24 * D2);
+    col = lerp(haut, float3(0.07, 0.055, 0.04) + haut * 0.2, D0);
+}
+if (D3 > 3.5 && D3 < 5.5 && !grille)
+{
+    float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : 0.22);
     col *= 1.0 + much * grainy * (1.0 - VG) * (1.0 - 0.8 * VA); // an den Gliedern wäre das Muster in die Länge gezogen wie Baumrinde
 }
 Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.50, 0.36, VG)) : (D3 < 6.5 ? 0.97 : 0.95)))));

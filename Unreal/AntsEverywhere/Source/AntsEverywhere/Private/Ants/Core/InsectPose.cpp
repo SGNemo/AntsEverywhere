@@ -40,6 +40,13 @@ namespace AntVis
             IP_Push(f, p, a, fw, u, float3(thick, thick, l), data);
         }
 
+        /// Wie IP_Rod, aber gleichmäßig vergrößert: Das Teil bringt seine Dicke mit.
+        void IP_Glied(PoseFrame& f, Part p, float3 a, float3 b, float3 up, float4 data)
+        {
+            const float l = m::length(b - a);
+            if (l > 1e-5f) IP_Rod(f, p, a, b, l, up, data);
+        }
+
         /// Knie zwischen Hüfte und Fuß bei festen Längen, gebeugt in Richtung bend.
         float3 IP_Knee(float3 hip, float3 foot, float la, float lb, float3 bend)
         {
@@ -137,6 +144,21 @@ namespace AntVis
                     foot.x += 0.03f * (r1 - 0.5f); foot.z += 0.05f * (r2 - 0.5f);
                 }
                 float3 H = b.P(hip), F = b.P(foot);
+                if (a.kind == PreyKind::Cricket)
+                {
+                    // Der Fuß liegt flach nach außen am Boden, das Gelenk steht etwas darüber
+                    const bool sprung = pair == 2;
+                    const float fuss = (sprung ? 0.170f : 0.120f) * b.s;
+                    float3 weg = m::normalizesafe(b.D(float3(foot.x - hip.x, 0.0f, foot.z - hip.z)), b.fwd);
+                    float3 A = F - weg * (fuss * 0.92f) + b.up * (fuss * 0.38f);
+                    float3 K = IP_Knee(H, A, g.femur * b.s, g.tibia * b.s, b.D(bend));
+                    float3 d = A - K; const float l = m::length(d), lt = g.tibia * b.s;
+                    if (l > lt) A = K + d * (lt / l);
+                    IP_Glied(f, sprung ? Part::CricketThigh : Part::CricketFemur, H, K, b.up, data);
+                    IP_Glied(f, sprung ? Part::CricketShin : Part::CricketTibia, K, A, b.up, data);
+                    IP_Glied(f, Part::CricketFoot, A, A + m::normalizesafe(F - A, weg) * fuss, b.up, data);
+                    continue;
+                }
                 float3 K = IP_Knee(H, F, g.femur * b.s, g.tibia * b.s, b.D(bend));
                 float th = g.thick * b.s;
                 IP_Rod(f, Part::InsectFemur, H, K, th, b.up, data);
@@ -208,9 +230,9 @@ namespace AntVis
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float S = (float)sd, q = std::sin(1.7f * a.time + 2.0f * S + 6.0f * rnd) * (1.0f - a.dead);
-                float3 p0 = b.P(float3(0.045f * S, 0.05f, 0.48f)), p1 = b.P(float3((0.16f + 0.05f * q) * S, 0.17f + 0.04f * q, 0.76f)), p2 = b.P(float3((0.42f + 0.14f * q) * S, 0.12f - 0.05f * q, 1.05f));
-                IP_Rod(f, Part::InsectFemur, p0, p1, 0.016f * len, b.up, data);
-                IP_Rod(f, Part::InsectFemur, p1, p2, 0.011f * len, b.up, data);
+                const float3 dir = b.D(m::normalize(float3((0.42f + 0.20f * q) * S, 0.30f + 0.10f * q - 0.25f * a.dead, 1.0f)));
+                const float3 fuss = b.P(float3(0.044f * S, 0.028f, 0.482f)), auf = m::normalizesafe(b.up - dir * m::dot(b.up, dir), b.up);
+                IP_Push(f, Part::CricketFeeler, fuss, dir, auf, float3(1.35f * len), data);
             }
         }
 
