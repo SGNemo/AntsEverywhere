@@ -31,16 +31,16 @@ def bilder():
         z = (slice(K * (k // 4), K * (k // 4 + 1)), slice(K * (k % 4), K * (k % 4 + 1)))
         if k < 5:
             # Seitenadern: schräg nach vorn, einmal gegabelt, laufen vor dem Rand aus
-            s = (l - 0.42 * a + 0.010 * n(18, 18)) * 7.5
+            s = (l - 0.42 * a + 0.016 * n(18, 18)) * 7.5
             ast = np.abs(((s + 0.5) % 1) - 0.5) / 7.5
             gabel = np.abs(np.abs(((s + 0.5) % 1) - 0.5) - 0.24 * np.clip((a - 0.40) / 0.45, 0, 1)) / 7.5
             ader = np.exp(-(np.where(a > 0.40, gabel, ast) / 0.007) ** 2) * np.clip(1.25 - a, 0, 1)
             rippe = np.exp(-(q / (0.050 * (1.15 - 0.7 * np.clip(l, 0, 1)))) ** 2)
             zellen = 0.5 * n(1.3, 1.3) + 0.5 * n(3, 3)
             fleck = n(30, 30)
-            h = -0.9 * rippe - 0.55 * ader + 0.08 * zellen
+            h = -0.6 * rippe - 0.24 * ader + 0.07 * zellen + 0.35 * n(26, 26)      # Adern nur angedeutet, sonst wirkt das Blatt geprägt wie Plastik
             ton = np.array(GRUEN[k] if k < 4 else (0.098, 0.058, 0.028))[None, None] * np.exp(0.07 * zellen + 0.12 * fleck)[..., None]
-            ton = ton * (1 + 0.55 * rippe + 0.42 * ader)[..., None]
+            ton = ton * (1 + 0.50 * rippe + 0.24 * ader)[..., None]
             rand = np.clip((a - 0.86) / 0.14, 0, 1) * np.clip(0.4 + 0.5 * n(12, 12), 0, 1) * (0.9 if k == 2 else 0.4)
             punkt = np.clip((n(5, 5) - 2.1) * 2, 0, 1) * (1.0 if k in (2, 3) else 0.25)
             if k < 4:

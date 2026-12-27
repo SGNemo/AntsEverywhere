@@ -308,6 +308,17 @@ namespace Deko
 				if (!Frei2(p, halm ? 0.8f : 0.25f)) continue;
 				Setzen(halm ? HalmA + (int)(b * 4.999f) : GrasA + (int)(b * 7.999f), u, d, gross, 0.26f, 0.03f);
 			}
+			// Mittelgrund: Weit hinten stehen hohe Farne und Horste in Gruppen. Von scharfem Gras sprang der Blick sonst direkt auf das Waldfoto
+			for (int k = 0, n = Anzahl(420, 27.0f, Weit - 2.0f); k < n; k++)
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next();
+				if (!Ort(27.0f, Weit - 2.0f, 3.0f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				if (c1 > m::saturate(0.32f + 1.3f * AntSim::noise::cnoise(p * 0.075f + 83.0f)) || !Frei2(p, 0.5f)) continue;
+				const float fern = Weich(26.0f, Weit, ab);
+				if (a < 0.45f) Setzen(WedelA + (int)(b * 2.999f), u, d, 2.6f + 2.2f * fern * (0.5f + a), 0.18f, 0.02f);
+				else Setzen(b < 0.35f ? HalmA + (int)(b / 0.35f * 4.999f) : GrasA + (int)((b - 0.35f) / 0.65f * 7.999f), u, d, 3.2f + 2.6f * fern * a, 0.20f, 0.03f);
+			}
 			for (int k = 0, n = Anzahl(1500, 0.4f, Weit - 4.0f); k < n; k++) // niedrige Kräuter zwischen Laub und Moos
 			{
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
