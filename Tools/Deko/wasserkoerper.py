@@ -80,8 +80,8 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     s = np.minimum(np.where(np.isfinite(s), s, 9), ort[:, 2])
     feld = np.zeros(dim)
     # Wasser rundet sich: unterhalb von einem Viertel Füllung reißt es, darüber steht es prall
-    # am Fels ist der Film dünn, höchstens knapp 1 mm: dicker stünde er wie Gelee
-    voll = wasser[tuple(idx.T)] + 1.6 * film[tuple(idx.T)] * np.clip((.090 - s) / .06, 0, 1)
+    # am Fels ist der Film dünn, höchstens gut einen halben Millimeter: dicker stünde er wie Gelee. Rechts außen stand ein starrer Zapfen, dort läuft er aus
+    voll = wasser[tuple(idx.T)] + 1.6 * film[tuple(idx.T)] * np.clip((.082 - s) / .055, 0, 1) * np.clip((1.16 - ort[:, 0]) / .12, 0, 1)
     # wo ein Strahl auftrifft, läuft er auf dem letzten Millimeter in den Film aus, statt als Rohr zu enden. Ungleichmäßig, denn ein runder
     # Kragen sah im Spiel aus wie eine Glocke (Runde 26)
     zack = .5 + .5 * np.sin(ort[:, 0] * 41 + 3 * np.sin(ort[:, 2] * 13)) * np.sin(ort[:, 1] * 37 + 2 * np.sin(ort[:, 0] * 19))
