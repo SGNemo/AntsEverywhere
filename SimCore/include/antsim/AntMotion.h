@@ -263,13 +263,16 @@ namespace AntSim
         float3 Mid() const { return (a + b) * 0.5f; }
     };
 
-    /// Kollisionsformen einer Ameise, passend zu den Meshes der Darstellung (Kopf-Kugel, Brust- und Hinterleib-Kapsel;
+    /// Kollisionsformen einer Ameise, passend zu den Meshes der Darstellung (Kapseln für Kopf, Brust und Hinterleib;
     /// voller Kropf macht den Hinterleib dicker; Königin mit eigenem Hinterleib).
     struct ANTSIM_API BodyParts
     {
         /// Hals und Stielchen geben nur begrenzt nach: Kopf und Hinterleib höchstens MaxBend aus der Flucht. Ohne die Grenze klappt das
         /// Gedränge Tiere wie ein Taschenmesser zusammen (jedes siebte über 60 Grad).
         static constexpr float MaxBend = 0.80f;
+        static constexpr float HeadHalf = 0.018f; // halbe Strecke der Kopf-Kapsel (Größe 1, cm)
+        /// Mitte des gezeichneten Hinterleibs hinter der Brust (Größe 1, cm).
+        static constexpr float GasterAt(bool queen) { return queen ? 0.232f : 0.139f; }
         static void Unfold(AntBody& b, float share);
         static void Of(const AntBody& b, bool queen, BodyPart out[3]);
         /// Kürzester Abstand zweier Strecken; pa/pb = nächste Punkte.

@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 130  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 136  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -280,34 +280,37 @@ for (int e = 0; e < 8; e++)
 wolke *= 9.0;
 // Ganz nah liegen zwei Reliefs übereinander: beide schwächer, sonst kippen die Hänge der Körnchen ganz aus dem flachen
 // Lampenlicht und der Boden zerfällt in schwarze Streifen
-float relief = NormalStrength * lerp(0.75, 0.38, micro), reliefFein = 0.32 * micro;
+float relief = NormalStrength * lerp(0.80, 0.58, micro), reliefFein = 0.62 * micro;
 float gebiet = floor(wolke), blende = smoothstep(0.38, 0.62, wolke - gebiet);
 
 float2 mo = float2(0.31, 0.83);
 float3 detail = 0.0, arm = 0.0;
 float microLum = 0.0;
-// Relief: Normal-Map (OpenGL, Grün = Bild oben). Projiziert wird längs der Richtung, in der das Foto im Bild am wenigsten
-// verzerrt ist, aus 13 zur Wahl (Achsen, Kanten- und Raumdiagonalen). Mit nur drei Achsen, oder nach der Fläche statt nach dem
-// Blick gewählt, zogen sich die Körner auf Schrägen zu Strichen: Die Erde sah aus wie gekämmtes Fell (PC-Runden 23 und 24).
-// d1, d2 = Schritt auf der Fläche je Schritt nach rechts und oben im Bild
-float3 s1 = normalize(cross(Blick, abs(Blick.z) > 0.9 ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0))), s2 = cross(Blick, s1);
-float nv = dot(Blick, n);
-nv = nv < 0.0 ? min(nv, -0.12) : max(nv, 0.12);
-float3 d1 = s1 - Blick * dot(s1, n) / nv, d2 = s2 - Blick * dot(s2, n) / nv, d3 = cross(d1, d2);
-float dd = dot(d1, d1) + dot(d2, d2);
-#define TREU(r, e1, e2, e3) (2.0 * abs(dot(r, e3)) / max(dd - dot(r, e1) * dot(r, e1) - dot(r, e2) * dot(r, e2), 1e-4))
-float rSumme = 0.0, rBest = 0.0;
-for (int r1 = 14; r1 < 27; r1++) { float3 r0 = normalize(float3(r1 % 3 - 1, (r1 / 3) % 3 - 1, r1 / 9 - 1)); rBest = max(rBest, TREU(r0, d1, d2, d3)); }
+// Relief: Normal-Map (OpenGL, Grün = Bild oben). Das Foto liegt senkrecht zur Fläche; je flacher der Blick sie streift, desto mehr
+// dreht es sich zur Kamera, sonst schrumpfen die Körner zu Strichen und die Erde sieht aus wie gekämmtes Fell (PC-Runden 23
+// bis 26 und Lauf 4: 13 feste Richtungen waren an Steilwänden zu grob). Damit nichts mitschwimmt, gelten nur feste Richtungen,
+// ein Raster von rund 14 Grad auf dem Würfel; gelesen werden die vier nächsten, meist zählen eine oder zwei
+float nv = abs(dot(Blick, n));
+#if PIXELSHADER && !RAYHITGROUPSHADER
+nv = min(nv, abs(dot(Blick, normalize(cross(ddx(P), ddy(P)) + float3(0.0, 0.0, 1e-9)))));  // an steilen Stufen weicht das Netz weit von n ab
+#endif
+float3 rz = normalize(lerp(n, Blick, smoothstep(0.97, 0.76, nv))), ra = abs(rz);
+float3 rAchse = ra.z >= max(ra.x, ra.y) ? float3(0.0, 0.0, 1.0) : ra.y >= ra.x ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+float3 rq = rz * (4.0 / max(ra.x, max(ra.y, ra.z))), rE = rAchse.zxy, rF = rAchse.yzx;
+float2 rp = float2(dot(rq, rE), dot(rq, rF)), rl = floor(rp), rg = rp - rl;
+float rSumme = 0.0, rBest = max(rg.x, 1.0 - rg.x) * max(rg.y, 1.0 - rg.y);
 float3 hang = float3(0.0, 0.0, 0.0);
-for (int r2 = 14; r2 < 27; r2++)
+for (int r2 = 0; r2 < 4; r2++)
 {
-	float3 rd = normalize(float3(r2 % 3 - 1, (r2 / 3) % 3 - 1, r2 / 9 - 1));
-	float wa = saturate(1.0 + (TREU(rd, d1, d2, d3) - rBest) * 14.0);
+	float2 ro = float2(r2 & 1, r2 >> 1), rh = lerp(1.0 - rg, rg, ro);
+	float3 rk = rAchse * dot(rq, rAchse) + rE * (rl.x + ro.x) + rF * (rl.y + ro.y), rd = normalize(rk);
+	float wa = rh.x * rh.y / rBest;
+	wa *= wa * wa; wa *= wa;                // knappe Übergänge, sonst liegen zwei Fotos durchscheinend übereinander
 	wa *= wa;
 	if (wa <= 0.004) continue;
 	rSumme += wa;
 	float3 rt = normalize(abs(rd.z) > 0.9 ? float3(0.0, 1.0, 0.0) : float3(-rd.y, rd.x, 0.0)), rb = cross(rd, rt);
-	float2 uv = float2(dot(pd, rt), dot(pd, rb)) + 0.37 * float(r2), dx = float2(dot(pdx, rt), dot(pdx, rb)), dy = float2(dot(pdy, rt), dot(pdy, rb));
+	float2 uv = float2(dot(pd, rt), dot(pd, rb)) + frac(dot(floor(rk + 0.5), float3(0.371, 0.713, 0.547))), dx = float2(dot(pdx, rt), dot(pdx, rb)), dy = float2(dot(pdy, rt), dot(pdy, rb));
 	for (int v = 0; v < 2; v++)
 	{
 		float g = v == 0 ? 1.0 - blende : blende;
@@ -345,6 +348,10 @@ float kPixel = 1.0;
 kPixel = length(fwidth(P));
 #endif
 //KOERNCHEN
+// Gerechnete Körnchen sind im Raum fest und schrumpfen an gestreiften Flächen zu Strichen; das Foto (6 µm je Bildpunkt) ist bis
+// dicht heran scharf und sieht echter aus. Sie zählen darum nur auf Ameisenhöhe und dort, wo man die Fläche von vorn sieht
+float kAn = smoothstep(0.55, 0.85, nv) * smoothstep(0.0024, 0.0010, kPixel);
+kHang *= kAn; kFarbe = lerp(0.92, kFarbe, kAn); kSpalt = lerp(1.0, kSpalt, kAn);
 // Erde am Glas: Die Fläche ist dort ganz eben und senkrecht (auch am runden Glas). Was die Scheibe berührt, ist flach
 // gedrückt und etwas dunkler, Vertiefungen dazwischen liegen im Schatten.
 float glas = 0.0, beruehrt = 0.0, platt = 0.0;
@@ -424,17 +431,20 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 	for (int k1 = 0; k1 < 8; k1++) kante += (k1 < 4 ? dot(KanteA, float4(k1 == 0, k1 == 1, k1 == 2, k1 == 3)) : dot(KanteB, float4(k1 == 4, k1 == 5, k1 == 6, k1 == 7))) * saturate(1.0 - abs(gk - float(k1)));
 	float gt = kante - P.z;
 	gm = smoothstep(0.15, 0.7, gt) * step(-0.3, gd);
-	// Im Rahmen der Wand gerechnet: x läuft daran entlang, y in die Erde hinein, z nach unten. Wie oben 13 Richtungen
+	// Im Rahmen der Wand gerechnet: x läuft daran entlang, y in die Erde hinein, z nach unten. Wie oben feste Richtungen, hier alle 18 Grad
 	float3 gHin = gQuer ? float3(Grube < 0.5 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, Grube < 1.5 ? 1.0 : -1.0, 0.0);
 	bool gSpiegel = Grube > 0.5 && Grube < 2.5;           // links und hinten läuft das Bild andersherum (BildOrt in Erdwand.cpp)
 	if (gSpiegel) { gx = -gx; gu = -gu; }
-	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 0.0 : Grube < 2.5 ? 34.0 : 17.0), gd, gt), e1 = float3(dot(d1, gu), dot(d1, gHin), -d1.z), e2 = float3(dot(d2, gu), dot(d2, gHin), -d2.z), e3 = cross(e1, e2), gpx = ddx(gp), gpy = ddy(gp);
-	float gBest = 0.0, gSumme = 0.0;
-	for (int g1 = 14; g1 < 27; g1++) { float3 r0 = normalize(float3(g1 % 3 - 1, (g1 / 3) % 3 - 1, g1 / 9 - 1)); gBest = max(gBest, TREU(r0, e1, e2, e3)); }
-	for (int g2 = 14; g2 < 27; g2++)
+	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 51.0 : Grube < 2.5 ? 39.0 : 7.0), gd, gt), gz = float3(dot(rz, gu), dot(rz, gHin), -rz.z), gpx = ddx(gp), gpy = ddy(gp);
+	float3 ga3 = abs(gz), gAchse = ga3.y >= max(ga3.x, ga3.z) ? float3(0.0, 1.0, 0.0) : ga3.z >= ga3.x ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+	float3 gq = gz * (3.0 / max(ga3.x, max(ga3.y, ga3.z))), gE = gAchse.zxy, gF = gAchse.yzx;
+	float2 gs = float2(dot(gq, gE), dot(gq, gF)), gl0 = floor(gs), gg = gs - gl0;
+	float gBest = max(gg.x, 1.0 - gg.x) * max(gg.y, 1.0 - gg.y), gSumme = 0.0;
+	for (int g2 = 0; g2 < 4; g2++)
 	{
-		float3 rd = normalize(float3(g2 % 3 - 1, (g2 / 3) % 3 - 1, g2 / 9 - 1));
-		float ga = saturate(1.0 + (TREU(rd, e1, e2, e3) - gBest) * 26.0);
+		float2 go = float2(g2 & 1, g2 >> 1), gw2 = lerp(1.0 - gg, gg, go);
+		float3 rd = normalize(gAchse * dot(gq, gAchse) + gE * (gl0.x + go.x) + gF * (gl0.y + go.y));
+		float ga = gw2.x * gw2.y / gBest;
 		ga *= ga;
 		if (ga <= 0.01) continue;
 		gSumme += ga;
@@ -458,7 +468,7 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 	gFarbe *= lerp(float3(gKorn, gKorn, gKorn), lerp(float3(1.0, 1.0, 1.0), clamp(grainRel, 0.25, 2.2), 0.35 + 0.65 * gStreif), gNah) * kFarbe;
 	gFarbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.90, 0.94, 1.02), gNah);
 }
-float gKrume = gNah * gStreif * step(0.5, RandAn) * lerp(0.75, 1.0, gm);
+float gKrume = kAn * gNah * gStreif * step(0.5, RandAn) * lerp(0.75, 1.0, gm);
 // Gebrochene Erde besteht aus Krümeln von 0,3 bis 2 mm: zwei Lagen, aus der Nähe gerechnet, mit Schattenfuge ringsum
 BRANCH if (gKrume > 0.01)
 {
@@ -557,7 +567,8 @@ float loose = saturate(W.y);
 float wet = lerp(smoothstep(0.1, 0.9, moist), smoothstep(0.45, 0.8, moist), gm);
 albedo *= lerp(1.0, WetDarken, wet);
 // Kammern und Gänge in der Grube: dunkler, satter Lehm. Ohne Decke darüber sahen sie aus wie helle Steine (PC-Runde 26)
-albedo *= lerp(float3(1.0, 1.0, 1.0), float3(0.65, 0.62, 0.575), gm * smoothstep(0.50, 0.70, moist));
+// Der Boden bleibt heller als Wände und Decke: So bekommt die Kammer Tiefe, und die dunklen Tiere heben sich ab (PC-Lauf 4)
+albedo *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.52, 0.49, 0.45), float3(0.92, 0.88, 0.82), smoothstep(0.35, 0.85, n.z)), gm * smoothstep(0.50, 0.70, moist));
 albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.10);
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
@@ -570,7 +581,6 @@ Rough = saturate(1.0 - smoothness);
 AO = occlusion;
 #undef BTS
 #undef BTG
-#undef TREU
 return albedo;
 """
 
@@ -686,7 +696,10 @@ SEITE(g3.z, ky, R, (A * sign(Hang1.y)))
 #else
 c = Farbe; fug = float3(Arh.rg, 0.0);
 #endif
-float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
+// Wo das Foto sich trotzdem zöge (Zug, schmale steile Stellen), bleibt von ihm nur die Farbe der Umgebung. Die Form geben dort die
+// Krümelfotos, und die liegen nach der Steigung genau an diesem Punkt auf
+float3 nf = normalize(A - R * Fein.x - U * Fein.y);
+float3 w = pow(abs(normalize(lerp(n, nf, Zug))), float3(4.0, 4.0, 4.0));
 w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
 float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
 float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
@@ -704,10 +717,13 @@ LAGE(w.x, q.yz, z.yz, float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.y, q.xz, z.xz, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
 #undef LAGE
-float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = 0.75 * nah;
+float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = max(0.75 * nah, 1.15 * Zug);
+c = lerp(c, Texture2DSampleLevel(Bild, BildSampler, float2(UV.x, clamp(UV.y, 0.01, 0.99)), 5.3).rgb, 0.94 * Zug);
+fug.rg = lerp(fug.rg, float2(0.85, 0.92), 0.94 * Zug); mikro *= 1.0 - Zug;
 c *= lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
 c *= lerp(1.3, 1.0, smoothstep(0.02, 0.08, dot(c, float3(0.2126, 0.7152, 0.0722)))); // Humus unter dem Gras blieb fast schwarz (PC-Runde 26)
-float3 rel = normalize(lerp(n, Relief, max(g3.x, 0.25)));
+c *= lerp(0.50, 1.0, smoothstep(0.004, 0.030, UV.y + 0.012 * (krume - 1.0))); // oberste 1,5 cm: Wurzelfilz und Humus. Als helle Platten schauten sie zwischen den Krümeln heraus (PC-Runde 27)
+float3 rel = normalize(lerp(normalize(lerp(n, nf, 0.7 * Zug)), Relief, max(g3.x, 0.25) * (1.0 - 0.94 * Zug)));
 Hang = normalize(rel + mikro + (g - n * dot(g, n)) * 0.9 * stark);
 Schatten = fug.r * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
 Rau = lerp(max(fug.g, 0.80), 0.92, stark);
@@ -731,6 +747,10 @@ def erdwand_material(tex):
     for k in "rgba":
         steht.set_editor_property(k, k == "r")
     MEL.connect_material_expressions(kanal(2, 650), "", steht, "")
+    zug = expr(m, unreal.MaterialExpressionComponentMask, -1100, 750)
+    for k in "rgba":
+        zug.set_editor_property(k, k == "g")
+    MEL.connect_material_expressions(kanal(2, 650), "", zug, "")
 
     def bild(t, art, y, name):
         e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
@@ -749,7 +769,7 @@ def erdwand_material(tex):
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     ein = (("Farbe", bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe"), "RGB"), ("Relief", welt, ""), ("Arh", bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit"), "RGB"),
-           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
+           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("Zug", zug, ""), ("Fein", kanal(3, 850), ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
            ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""), ("T", expr(m, unreal.MaterialExpressionVertexTangentWS, -1000, 650), ""),
            ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Farbe_Seite"), ""),
            ("BildN", tex_object(m, tex["wandN"], S.SAMPLERTYPE_NORMAL, -1000, 850, "Relief_Seite"), ""), ("BildA", tex_object(m, tex["wandARH"], S.SAMPLERTYPE_MASKS, -1000, 1000, "Schatten_Seite"), ""),

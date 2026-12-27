@@ -105,6 +105,7 @@ private:
 	bool bLeavesFar = false; // Übersicht: Schatten der Pflanzen stehen still
 	int32 ShadowMode = -1;   // zuletzt gesetzte Schalter ant.gras.schatten und ant.gras.strahlen
 	float GrassNow = 1.f;             // Grasdichte beim letzten Aufstellen (ant.gras)
+	int32 UmlandZuletzt = -1;         // zuletzt weggelassene Seite der Landschaft
 	const void* PieceCut = nullptr;   // Nestöffnung, zu der die Teile passen (nur zum Vergleichen)
 	int32 NextPiece = 0;
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen

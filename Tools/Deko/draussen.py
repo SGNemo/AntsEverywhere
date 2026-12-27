@@ -87,8 +87,9 @@ def wandstoff():
             else: L(v, q.inputs[i_])
         return q.outputs[0]
     zug = X("ShaderNodeMapRange"); zug.interpolation_type = "SMOOTHSTEP"
-    L(rechne("MAXIMUM", rechne("ABSOLUTE", sep.outputs[0], 0), rechne("ABSOLUTE", sep.outputs[1], 0)), zug.inputs[0])
-    for i_, v in ((1, 0.55), (2, 0.90), (3, 1.0), (4, 0.0)): zug.inputs[i_].default_value = v
+    zu_, zs_ = X("ShaderNodeAttribute"), X("ShaderNodeSeparateXYZ")
+    zu_.attribute_name = "fein"; L(zu_.outputs["Vector"], zs_.inputs[0]); L(zs_.outputs[2], zug.inputs[0])
+    zug.interpolation_type = "LINEAR"
     def krume(datei, cm):
         t, k = X("ShaderNodeTexImage"), X("ShaderNodeVectorMath")
         t.image = bpy.data.images.load(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen", datei)); t.projection, t.projection_blend = "BOX", 0.3

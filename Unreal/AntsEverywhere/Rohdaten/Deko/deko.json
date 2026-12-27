@@ -116,6 +116,66 @@
   ],
   "textur": "calathea"
  },
+ "SM_Erdstueck_A": {
+  "dreiecke": 30400,
+  "max": [
+   0.84,
+   0.819,
+   0.06
+  ],
+  "min": [
+   -0.866,
+   -0.854,
+   -0.391
+  ],
+  "quelle": "biotop",
+  "textur": "krume"
+ },
+ "SM_Erdstueck_B": {
+  "dreiecke": 28320,
+  "max": [
+   0.855,
+   0.862,
+   0.193
+  ],
+  "min": [
+   -0.88,
+   -0.887,
+   -0.304
+  ],
+  "quelle": "biotop",
+  "textur": "krume"
+ },
+ "SM_Erdstueck_C": {
+  "dreiecke": 29840,
+  "max": [
+   0.823,
+   0.815,
+   0.115
+  ],
+  "min": [
+   -0.874,
+   -0.854,
+   -0.302
+  ],
+  "quelle": "biotop",
+  "textur": "krume"
+ },
+ "SM_Erdstueck_D": {
+  "dreiecke": 29120,
+  "max": [
+   0.857,
+   0.849,
+   0.087
+  ],
+  "min": [
+   -0.845,
+   -0.875,
+   -0.346
+  ],
+  "quelle": "biotop",
+  "textur": "krume"
+ },
  "SM_Falllaub_A": {
   "dreiecke": 6028,
   "max": [

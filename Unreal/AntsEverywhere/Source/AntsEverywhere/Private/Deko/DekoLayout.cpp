@@ -37,7 +37,8 @@ namespace Deko
 		"SM_Falllaub_I", "SM_Falllaub_J", "SM_Falllaub_K", "SM_Falllaub_L", "SM_Falllaub_M", "SM_Falllaub_N", "SM_Falllaub_O", "SM_Falllaub_P",
 		"SM_Streu_A", "SM_Streu_B", "SM_Streu_C", "SM_Streu_D", "SM_Streu_E", "SM_Streu_F", "SM_Streu_G", "SM_Streu_H",
 		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G",
-		"SM_Broesel_A", "SM_Broesel_B", "SM_Broesel_C" };
+		"SM_Broesel_A", "SM_Broesel_B", "SM_Broesel_C",
+		"SM_Erdstueck_A", "SM_Erdstueck_B", "SM_Erdstueck_C", "SM_Erdstueck_D" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -65,7 +66,7 @@ namespace Deko
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel",
-		"krume", "krume", "krume" };
+		"krume", "krume", "krume", "krume", "krume", "krume", "krume" };
 
 	namespace
 	{

@@ -429,11 +429,59 @@ def broesel():
         bb.schreiben("SM_Broesel_" + "ABC"[k], me, "krume")
 
 
+def erdstueck():
+    """Stück gebrochener Erdwand (rund 1,8 cm, z zeigt aus der Erde heraus): kantige Brocken, Steinchen und Krümel, dicht an dicht halb
+    eingebettet, zum Rand hin ausgedünnt. Das Foto der Wand ist flach; von der Seite gesehen drängen sich darauf alle Steine zu Strichen
+    zusammen, hier nicht. Farbe: Erdwand.cpp (Ton) je Stück, Helligkeit je Korn im Blau der Eckenfarbe."""
+    for k in range(4):
+        rng = np.random.default_rng(810 + k)
+        formen = {}
+        for stufe in (2, 3):
+            formen[stufe] = []
+            for i in range(7):
+                me = b.krume(160 + 9 * k + i, stufe, 1.4)
+                me.calc_loop_triangles()
+                F = np.array([d.vertices[:] for d in me.loop_triangles])
+                P = np.array([v.co[:] for v in me.vertices])
+                P = P - P.mean(0)
+                if i > 1:                                                   # kantig gebrochen: von Ebenen begrenzt, sonst wirkt es wie Perlen
+                    e = P / np.linalg.norm(P, axis=1, keepdims=True)
+                    c = rng.normal(size=(9, 3))
+                    c /= np.linalg.norm(c, axis=1, keepdims=True)
+                    P = P * (1.0 / ((np.maximum(e @ c.T, 0.02) / rng.uniform(0.62, 1.0, 9)) ** 11).sum(1) ** (1 / 11)).clip(0.4, 1.35)[:, None]
+                formen[stufe].append((P / np.abs(P).max(), F))
+        groessen = np.r_[rng.uniform(0.16, 0.30, 4), rng.uniform(0.08, 0.15, 14), rng.uniform(0.045, 0.08, 34), rng.uniform(0.012, 0.045, 230)]
+        PP, FF, HH, da, n = [], [], [], [], 0
+        for g in groessen:
+            for versuch in range(12):                                        # Brocken liegen nebeneinander, nicht ineinander
+                w, r = rng.random() * 6.283, 0.92 * rng.random() ** 0.60 * (1 - 0.55 * g / 0.25)
+                x, y = r * math.cos(w), r * math.sin(w)
+                if g < 0.04 or all((x - u) ** 2 + (y - v) ** 2 > (0.80 * (g + q)) ** 2 for u, v, q in da):
+                    break
+            else:
+                continue
+            if g >= 0.04:
+                da.append((x, y, g))
+            P, F = formen[3 if g > 0.06 else 2][int(rng.integers(7))]
+            Q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+            Q *= np.sign(np.linalg.det(Q))
+            P = (P * g * rng.uniform(0.50, 1.0, 3)) @ Q.T + (x, y, g * rng.uniform(-0.75, -0.10) - 0.05 * r * r + 0.012)
+            PP.append(P); FF.append(F + n); n += len(P)
+            HH.append(np.full(len(P), np.clip(rng.normal(0.5, 0.20), 0.05, 1.0)))
+        P, F, H = np.concatenate(PP), np.concatenate(FF), np.concatenate(HH)
+        me = netz("erdstueck", P, F, np.zeros((len(P), 2), np.float32))
+        f = np.ones((len(P), 4), np.float32)
+        f[:, 2] = H
+        me.color_attributes[0].data.foreach_set("color", f.ravel())
+        me.color_attributes[0].name = "Sauber"
+        bb.schreiben("SM_Erdstueck_" + "ABCD"[k], me, "krume")
+
+
 if __name__ == "__main__":
     import sys
     nur = sys.argv[1:]
     bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
-    for teil in (falllaub, streu, wurzeln, broesel):
+    for teil in (falllaub, streu, wurzeln, broesel, erdstueck):
         if not nur or teil.__name__ in nur:
             teil()
     p = os.path.join(b.OUT, "deko.json")

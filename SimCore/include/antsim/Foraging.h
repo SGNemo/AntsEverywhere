@@ -148,6 +148,7 @@ namespace AntSim
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
         float openAge = 0.0f;       // > 0: es fehlen Sammlerinnen, ab diesem Rollenalter (s) geht auch eine Unerfahrene ungebremst hinaus
         float novicePace = 1.0f;    // Raffung gegen Z = 100 (mindestens 1): Nachrücken zählt nach Kolonietagen
+        float huntPace = 1.0f;      // ... und um so viel öfter brechen sie zur Jagd auf
         float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
         float preyLoad = 0.3f;      // mg Eiweiß je Gang
         NativeArray<Aphid> aphids;        // [ReadOnly]

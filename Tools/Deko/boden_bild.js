@@ -11,7 +11,7 @@ let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1]
 c = c.replace('rb * gr.y', '-rb * gr.y');   // hier ohne das Wenden beim Import
 if (process.env.TAUSCH) for (const [a, b] of JSON.parse(process.env.TAUSCH)) { if (!c.includes(a)) throw Error('fehlt: ' + a); c = c.replace(a, b); }   // Versuche am Code, ohne ihn zu ändern
 c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace('#undef TREU', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/(float[23] [^;=]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`)
-  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/g, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace(/lerp\(1\.0 - ku, ku, kc\)/, 'mix(1.0 - ku, ku, kc)').replace('(gebiet + v)', '(gebiet + float(v))').replace(/float4\(k1 == (.*?)\)\)/g, 'vec4(k1 == $1))').replace(/float3 (gFarbe|deep)/g, 'float3 $1')
+  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/g, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace(/lerp\(1\.0 - ku, ku, kc\)/, 'mix(1.0 - ku, ku, kc)').replace(/float2\((\w+) & 1, \1 >> 1\)/g, 'vec2($1 & 1, $1 >> 1)').replace('(gebiet + v)', '(gebiet + float(v))').replace(/float4\(k1 == (.*?)\)\)/g, 'vec4(k1 == $1))').replace(/float3 (gFarbe|deep)/g, 'float3 $1')
   .replace(/sincos\((.*), q\.x, q\.y\);/, 'q = float2(sin($1), cos($1));')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')

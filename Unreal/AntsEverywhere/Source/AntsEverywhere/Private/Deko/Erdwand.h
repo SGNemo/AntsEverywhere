@@ -16,6 +16,7 @@ namespace Deko
 		std::vector<AntSim::float3> pos, normal; // cm, Sim-Achsen; die Normale zeigt gerade nach außen, das Relief bringt das Material
 		std::vector<AntSim::float2> uv;          // Anteil von Breite und Tiefe des Scans, y = 0 an der Oberfläche
 		std::vector<AntSim::float3> hang;        // Steigung der Wand nach rechts und nach unten im Bild, Überstand (cm)
+		std::vector<AntSim::float3> fein;        // dasselbe genau an diesem Punkt, nicht gemittelt; z = 0..1, wie sehr sich das Foto hier zöge
 		bool gespiegelt = false;                 // das Bild läuft von außen gesehen nach links
 		std::vector<int> tri;                    // Vorderseite gegen den Uhrzeigersinn wie UmlandFeld
 		std::vector<Inst> inst;                  // Grasnarbe, Wurzeln und Steine an der Wand; column = -1

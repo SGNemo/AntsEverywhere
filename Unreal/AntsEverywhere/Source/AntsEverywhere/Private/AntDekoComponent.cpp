@@ -29,7 +29,7 @@
 struct FAntWandNetz
 {
 	TArray<FVector> V, N;
-	TArray<FVector2D> Uv, Hang, Stand; // Hang = Steigung im Bild, Stand = Überstand in cm
+	TArray<FVector2D> Uv, Hang, Stand, Fein; // Hang = Steigung im Bild, Stand = Überstand in cm und Verzug 0..1, Fein = Steigung genau hier
 	TArray<FProcMeshTangent> Tan;
 	TArray<int32> Tri;
 
@@ -739,7 +739,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 FAntWandNetz::FAntWandNetz(const Deko::WandNetz& B)
 {
 	const int32 n = (int32)B.pos.size();
-	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Hang.Reserve(n); Stand.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
+	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Hang.Reserve(n); Stand.Reserve(n); Fein.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
 	for (int32 i = 0; i < n; i++)
 	{
 		const AntSim::float3 q = B.normal[i];
@@ -747,7 +747,8 @@ FAntWandNetz::FAntWandNetz(const Deko::WandNetz& B)
 		N.Add(SimSpace::ToUE(q));
 		Uv.Add(FVector2D(B.uv[i].x, B.uv[i].y));
 		Hang.Add(FVector2D(B.hang[i].x, B.hang[i].y));
-		Stand.Add(FVector2D(B.hang[i].z, 0.0));
+		Stand.Add(FVector2D(B.hang[i].z, B.fein[i].z));
+		Fein.Add(FVector2D(B.fein[i].x, B.fein[i].y));
 		// Das Bild läuft von außen gesehen nach rechts (gespiegelt nach links) und nach unten
 		const FVector Rechts = SimSpace::ToUE(AntSim::float3(-q.z, 0.f, q.x)).GetSafeNormal() * (B.gespiegelt ? -1.0 : 1.0);
 		Tan.Add(FProcMeshTangent(Rechts, FVector::CrossProduct(N[i], Rechts).Z > 0.0));
@@ -771,7 +772,7 @@ void UAntDekoComponent::ShowWandNetz(FWand& Wand, const FAntWandNetz& B)
 	}
 	static const TArray<FLinearColor> NoColors;
 	Wand.Netz->ClearAllMeshSections();
-	if (B.Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, B.V, B.Tri, B.N, B.Uv, B.Hang, B.Stand, B.Stand, NoColors, B.Tan, false);
+	if (B.Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, B.V, B.Tri, B.N, B.Uv, B.Hang, B.Stand, B.Fein, NoColors, B.Tan, false);
 	Wand.bGebaut = true;
 }
 
@@ -857,6 +858,11 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, const AntSim::Cu
 		const float Hoch = Cam.y - (g.origin.y + 20.f), Neben = FMath::Sqrt(FMath::Square(Cam.x - g.origin.x - 0.5f * g.WallHi(0) * g.cell) + FMath::Square(Cam.z - g.origin.z - 0.5f * g.size.z * g.cell));
 		if (Hoch > 12.f && Hoch > 1.7f * Neben) Weg = -1;
 	}
+	// Steht das Nest offen, bleibt die Landschaft vor der Grube weg, auch wenn die Kamera steil darüber schwebt: Beim Öffnen
+	// flog sie sonst durch hohes Gras, das vor den Kammern stand (PC-Lauf 4, 101_aufblenden)
+	constexpr int32 Seiten[4] = { Deko::UmlandVorn, Deko::UmlandLinks, Deko::UmlandHinten, Deko::UmlandRechts };
+	if (Weg < 0 && Cut.open) Weg = UmlandZuletzt >= 0 ? UmlandZuletzt : Seiten[FMath::Clamp((int32)Cut.side, 0, 3)];
+	UmlandZuletzt = Weg;
 	UpdateWand(W, Cut, bOn ? Weg : -1, GroundZ);
 	// Ohne Scheiben dürfen Halme und Farn aus dem Becken über die Kante hängen (nicht, wo ein zweites Becken daneben steht)
 	const bool bFrei = bOn && !W.Soil.Grid.Connected();
