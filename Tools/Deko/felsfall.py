@@ -198,12 +198,30 @@ bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1)
 kugel = bpy.context.object.data
 kp, kd = np.array([v.co for v in kugel.vertices]), np.array([list(p.vertices) for p in kugel.polygons])
 bpy.data.objects.remove(bpy.context.object)
-for k in range(26):
+for k in range(40):
     ort_ = fuss_[r_.integers(len(fuss_))] * [1, 1, 0] + [0, -.03, -.03]
     wf = np.concatenate([wf, kd + len(wv)])
-    wv = np.concatenate([wv, ort_ + kp * (.010 + .018 * r_.random() ** 3)])
+    wv = np.concatenate([wv, ort_ + kp * (.008 + .016 * r_.random() ** 2)])
     wd = np.concatenate([wd, np.tile([k / 63, 0, 0, 0, -3 / 12, .02], (len(kp), 1))])
     wn = np.concatenate([wn, kp])
+# Weitere Tropfen lösen sich neben den Strahlen von der Felskante: Grün = Fallhöhe / 3 cm (FALL_WPO lässt sie fallen)
+los = []
+for _ in range(4000):
+    x, z0 = r_.uniform(-.55, 1.10), r_.uniform(1.2, 1.9)
+    h = BAUM.ray_cast(Vector((x, r_.uniform(.35, 1.0), z0)), Vector((0, 0, 1)), 2)           # Unterseite des Überhangs
+    if h[0] is None or h[1].z > -.3 or any(np.linalg.norm(np.array(h[0]) - a[0]) < .07 for a in los):
+        continue
+    ab = BAUM.ray_cast(h[0] - Vector((0, 0, .03)), Vector((0, 0, -1)), 3)
+    tief = h[0].z - max(ab[0].z if ab[0] is not None else 0, 0)
+    if tief > .5:
+        los.append((np.array(h[0]), tief))
+los.sort(key=lambda a: a[0][1])                                                            # die vordersten sieht man
+for k, (ort_, tief) in enumerate(los[:24]):
+    wf = np.concatenate([wf, kd + len(wv)])
+    wv = np.concatenate([wv, ort_ + kp * (.018 + .010 * r_.random())])
+    wd = np.concatenate([wd, np.tile([(40 + k) / 63, tief / 3, 0, 0, -3 / 12, .02], (len(kp), 1))])
+    wn = np.concatenate([wn, kp])
+print("Tropfen von der Kante:", len(los), [(round(float(a[0][0]), 2), round(float(a[0][1]), 2), round(a[1], 2)) for a in los[:24]])
 np.savez(os.path.join(OUT, "stufe.npz"), fv=fv, ff=ff, fuv=fuv, spalt=spalt, wv=wv, wf=wf, wd=wd, wn=wn, lauf=np.array(json.load(open(os.path.join(HERE, "bachlauf.json")))))
 
 if len(sys.argv) < 2:

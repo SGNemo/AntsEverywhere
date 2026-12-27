@@ -1,4 +1,5 @@
 #include "Bruch.h"
+#include "Erdwand.h"
 #include <algorithm>
 #include <cmath>
 
@@ -206,6 +207,8 @@ namespace Deko
 		out.roots = RootMesh();
 		if (win.Open.empty() || win.NestColumns == 0) return;
 		const Face f(w, win);
+		// Krümel und Körner nehmen die Farbe der Erde, auf der sie liegen: Einheitlich gefärbt wirkten sie aufgestreut (Prüfer, Lauf 1 bis 4)
+		const WandFarbe Farbe(w.Grid, w.InitialHeight, win.Side);
 
 		for (int y = 2; y < win.Y - 2; y++)
 		for (int u = 2; u < win.U - 2; u++)
@@ -233,6 +236,7 @@ namespace Deko
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
 			if (NearRoom(a, b, q.mesh >= KoernerA && q.mesh < KoernerA + 4 ? 3.0f : q.scale > 0.05f ? 9.0f : 0.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
+			if (q.mesh == KrumeA || q.mesh == KrumeB) q.tint = Farbe(a, b, 0.78f + 0.20f * q.tint);
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
 		}
@@ -262,6 +266,7 @@ namespace Deko
 			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
+			q.tint = Farbe(u + 0.5f, y + 0.5f, 0.70f + 0.18f * q.tint);
 			q.pos = f.At(u + 0.5f + off * du / len, y + 0.5f + off * dy / len, f.Cell(u, y) + rng.Range(0.3f, 1.4f));
 			out.loose.push_back(q);
 		}
@@ -285,6 +290,7 @@ namespace Deko
 				q.up = float3(0, 1, 0);
 				q.yaw = rng.Range(0.0f, 6.2831853f);
 				q.tint = rng.Next();
+				q.tint = Farbe(u + 0.5f, y + 0.5f, 0.56f + 0.16f * q.tint); // Kammerboden ist feucht und dunkler
 				q.pos = f.g.origin + (float3((float)p.x, (float)p.y, (float)p.z) + float3(rng.Next(), 0.0f, rng.Next())) * f.g.cell;
 				out.loose.push_back(q);
 			}

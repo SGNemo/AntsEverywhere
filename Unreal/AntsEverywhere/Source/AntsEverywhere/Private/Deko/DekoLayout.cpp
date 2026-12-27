@@ -225,9 +225,29 @@ namespace Deko
 			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
 			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
 			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
-			const bool wet = e < 3.4f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
+			const bool wet = e < 5.0f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
 			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.03f + 0.18f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
+			out.push_back(q);
+		}
+		// ---- Splitt und Krümel genau auf der Wasserlinie, ringsum: Sonst endet das Wasser an einer glatten Lippe aus Erde
+		Rng fein{ 90533u };
+		for (int i = 0; i < 9000; i++)
+		{
+			const AntSim::StreamPoint& p = h.Stream[(size_t)(fein.Next() * (float)(h.Stream.size() - 1))];
+			const float a = TwoPi * fein.Next(), r = p.half * 0.7f + 7.0f * fein.Next();
+			const float x = p.pos.x + 0.5f + r * std::cos(a), z = p.pos.z + 0.5f + r * std::sin(a);
+			const float r1 = fein.Next(), r2 = fein.Next(), r3 = fein.Next(), r4 = fein.Next(), r5 = fein.Next();
+			if (!gr.Inside(x, z)) continue;
+			const int col = gr.Column(x, z);
+			const float e = h.StreamEdge[col];
+			if (e < -1.6f || e > 3.2f || r1 > m::exp(-m::abs(e - 0.4f) / 1.1f)) continue;
+			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue;
+			const float size = 0.045f + 0.075f * r2 * r2;
+			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
+			const bool erde = e > 0.3f && r3 > 0.62f;
+			Inst q = Place(gr, erde ? (r3 > 0.8f ? KrumeA : KrumeB) : r3 < 0.2f ? KiesA : r3 < 0.42f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.10f + 0.75f * r5 + (erde ? 0.0f : 1.0f), size * 0.6f, 0.6f, size * 0.10f);
+			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.8f);
 			out.push_back(q);
 		}
 		if (h.DecoBodies.size() != h.Deco.size() + 1) return;

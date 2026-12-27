@@ -408,6 +408,23 @@ namespace Deko
 		}
 	}
 
+	float WandFarbe::operator()(float u, float y, float hell) const
+	{
+		const int U = (int)kante.size();
+		if (U == 0) return 0.5f;
+		const float x = BildOrt(FeldSeite[seite], cell * (Gewendet(seite) ? (float)U - u : u));
+		const float t = m::max(0.0f, cell * (kante[(size_t)m::clamp((int)u, 0, U - 1)] - y));
+		if (t < 2.0f + 0.8f * (hell - 0.9f)) return 0.2f; // oben im Humus passt die Farbe ohne Aufnahme besser, dort wären sie zu hell
+		// M_Sand zieht die Helligkeit der Aufnahme aus der Nähe zur Mitte (gHell), M_Deko_krume nimmt im Mittel 0,7 davon. Die Zahl ist
+		// die Wurzel der Helligkeit
+		const int ton = (int)Ton(x, t, 1.0f) - 4;
+		const auto Hell = [&](int k) { const float v = (float)((ton >> (7 * k)) & 127) / 127.0f; return v * v; };
+		const float l = m::max(0.30f * Hell(0) + 0.59f * Hell(1) + 0.11f * Hell(2), 0.01f);
+		return Ton(x, t, hell * std::sqrt(m::clamp(0.93f * (0.0715f + 0.45f * l) / (0.7f * l), 0.5f, 3.0f)));
+	}
+
+	WandFarbe::WandFarbe(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int s) : seite(m::clamp(s, 0, 3)), cell(g.cell), kante(Kante(g, hoehe, m::clamp(s, 0, 3))) {}
+
 	void WandKante(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, float out[8])
 	{
 		const std::vector<float> k = Kante(g, hoehe, m::clamp(seite, 0, 3));
