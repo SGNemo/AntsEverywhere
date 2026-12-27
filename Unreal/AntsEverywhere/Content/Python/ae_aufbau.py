@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 130  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 131  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -291,9 +291,18 @@ float microLum = 0.0;
 // Blick gewählt, zogen sich die Körner auf Schrägen zu Strichen: Die Erde sah aus wie gekämmtes Fell (PC-Runden 23 und 24).
 // d1, d2 = Schritt auf der Fläche je Schritt nach rechts und oben im Bild
 float3 s1 = normalize(cross(Blick, abs(Blick.z) > 0.9 ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0))), s2 = cross(Blick, s1);
-float nv = dot(Blick, n);
+// Maßgeblich ist die gezeichnete Fläche: An steilen Stufen am Loch weicht die weiche Richtung n der Ecken weit davon ab. Dann
+// passte die gewählte Richtung nicht, und das Foto zog sich zu hellen Streifen (PC-Lauf 4, E_schraeg2)
+float3 nt = n;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+float3 nd = cross(ddx(P), ddy(P));
+nd /= max(length(nd), 1e-12);
+nd *= dot(nd, n) < 0.0 ? -1.0 : 1.0;
+nt = normalize(lerp(n, nd, smoothstep(0.97, 0.85, dot(nd, n))));
+#endif
+float nv = dot(Blick, nt);
 nv = nv < 0.0 ? min(nv, -0.12) : max(nv, 0.12);
-float3 d1 = s1 - Blick * dot(s1, n) / nv, d2 = s2 - Blick * dot(s2, n) / nv, d3 = cross(d1, d2);
+float3 d1 = s1 - Blick * dot(s1, nt) / nv, d2 = s2 - Blick * dot(s2, nt) / nv, d3 = cross(d1, d2);
 float dd = dot(d1, d1) + dot(d2, d2);
 #define TREU(r, e1, e2, e3) (2.0 * abs(dot(r, e3)) / max(dd - dot(r, e1) * dot(r, e1) - dot(r, e2) * dot(r, e2), 1e-4))
 float rSumme = 0.0, rBest = 0.0;

@@ -235,7 +235,9 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength * NestBlur;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
 	// Der scharfe Bereich wandert mit der Schärfe mit: beide weich, sonst pumpte die Unschärfe, wenn eine Ameise dazukommt
-	CurHalf = FMath::Lerp(CurHalf, FocusHalf, 1.f - FMath::Exp(-4.f * DeltaSeconds));
+	// Größer wird er rasch (die neue Ameise soll scharf sein), kleiner nur langsam: Läuft eine Nachbarin kurz durchs Bild,
+	// bleibt der Hintergrund ruhig.
+	CurHalf = FMath::Lerp(CurHalf, FocusHalf, 1.f - FMath::Exp((FocusHalf > CurHalf ? -4.f : -0.8f) * DeltaSeconds));
 	const float Mid = 0.5f * (CurFocus + FMath::Sqrt(CurFocus * CurFocus + 4.f * CurHalf * CurHalf)); // Mitte des Bereichs mit Focus() = CurFocus
 	const AntMacro::Range Sharp{ Mid - CurHalf, Mid + CurHalf };
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f, Sharp);
