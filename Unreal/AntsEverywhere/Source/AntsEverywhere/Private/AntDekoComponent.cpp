@@ -857,6 +857,11 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, const AntSim::Cu
 		const float Hoch = Cam.y - (g.origin.y + 20.f), Neben = FMath::Sqrt(FMath::Square(Cam.x - g.origin.x - 0.5f * g.WallHi(0) * g.cell) + FMath::Square(Cam.z - g.origin.z - 0.5f * g.size.z * g.cell));
 		if (Hoch > 12.f && Hoch > 1.7f * Neben) Weg = -1;
 	}
+	// Steht das Nest offen, bleibt die Landschaft vor der Grube weg, auch wenn die Kamera steil darüber schwebt: Beim Öffnen
+	// flog sie sonst durch hohes Gras, das vor den Kammern stand (PC-Lauf 4, 101_aufblenden)
+	constexpr int32 Seiten[4] = { Deko::UmlandVorn, Deko::UmlandLinks, Deko::UmlandHinten, Deko::UmlandRechts };
+	if (Weg < 0 && Cut.open) Weg = UmlandZuletzt >= 0 ? UmlandZuletzt : Seiten[FMath::Clamp((int32)Cut.side, 0, 3)];
+	UmlandZuletzt = Weg;
 	UpdateWand(W, Cut, bOn ? Weg : -1, GroundZ);
 	// Ohne Scheiben dürfen Halme und Farn aus dem Becken über die Kante hängen (nicht, wo ein zweites Becken daneben steht)
 	const bool bFrei = bOn && !W.Soil.Grid.Connected();

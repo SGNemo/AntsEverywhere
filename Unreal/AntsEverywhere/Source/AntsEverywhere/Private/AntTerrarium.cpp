@@ -1208,6 +1208,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const bool bHold = bClosing && CloseWait < 1.5f && Pawn && Pawn->Mode() == EAntCamMode::Orbit && UnderGround(Pawn->GetActorLocation());
 	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
 	if (bHold) Pawn->BackOut();
+	// Aufs Tier gesprungen: Die Grube schließt sofort, sonst liefe die Kamera durch abgetragene Erde (PC-Lauf 4, 108_0)
+	else if (IsRiding() && S.MeshWindow) NestOpen = 0.f;
 	else
 	{
 		// Beim Mitlaufen ist die Erde zu. Nie weiter als eine Stufe voraus: sonst verschwand das letzte Loch auf einmal (PC-Runde 23)
@@ -1229,7 +1231,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 				const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Pawn->Target + Dir * D)));
 				return !SoilSys.Grid.InBounds(At) || Cut.IsCut(At, SoilSys.Grid.size) || SoilSys.Cells[SoilSys.Grid.Index(At)] == AntSim::CellType::Air;
 			};
-			float D = Pawn->Distance;
+			// Der Zielpunkt liegt oft in der Wand: Der Abstand zählt ab ihrer Oberfläche. Sonst stand die Kamera wenige Millimeter
+			// vor der Erde, alles war unscharf und schwarz (PC-Lauf 4, 107)
+			float Wall = 0.f;
+			for (float D = 0.05f; D < 6.f; D += 0.1f) if (!Free(D)) Wall = D;
+			float D = Pawn->Distance + Wall * FMath::Clamp((8.f - Pawn->Distance) / 4.f, 0.f, 1.f); // aus der Ferne unverändert
 			for (int32 i = 0; i < 200 && !(Free(D) && Free(D + 0.3f) && Free(D - 0.3f)); i++) D += 0.15f;
 			if (D > Pawn->Distance) Floor = D;
 		}
@@ -1693,6 +1699,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->RideAnt = RideAnt;
 	Creatures->RideBack = IsWatching() ? 0.f : RideBack; // beim Zuschauen verschwindet nur, wer die Kamera berührt
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
+	Creatures->NestInside = Inside;
 	Creatures->PhotoAnt = PhotoAnt;
 	Creatures->PhotoLook = PhotoLook;
 	Creatures->PhotoClear = PhotoClear;
@@ -1855,6 +1862,9 @@ void AAntTerrarium::StopRide()
 	RideAnt = -1;
 	WatchWhat = 0;
 	CutDepth = CutBeforeRide;
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (RideDark > 0.f && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StopCameraFade();
+	RideDark = RideWait = 0.f;
 	if (Sim) Sim->Ride.Reset();
 }
 
@@ -1920,6 +1930,12 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	// Gestorben: auf einer anderen weiterlaufen (keine mehr da: die Steuerung geht zurück zum Terrarium)
 	const bool bGone = RideAnt >= S.World.Motion.Bodies.Length() || S.World.Ants.Ants[RideAnt].state == AntSim::AntState::Unborn;
 	if (!C || (bGone && !StartRide(false))) { StopRide(); return; }
+	// Kommt man aus dem geöffneten Nest, bleibt das Bild kurz schwarz, bis die Erde wieder zu ist, und blendet dann auf
+	RideWait = S.MeshWindow ? RideWait + DeltaSeconds : 0.f;
+	const float Dark = S.MeshWindow && RideWait < 4.f ? 1.f : FMath::Max(RideDark - DeltaSeconds / 0.35f, 0.f);
+	if (Dark > 0.f || RideDark > 0.f)
+		if (APlayerCameraManager* M = PC->PlayerCameraManager) M->SetManualCameraFade(Dark, FLinearColor::Black, false);
+	RideDark = Dark;
 	const AntSim::SoilSystem& Soil = S.World.Soil;
 	const AntSim::GridInfo& g = Soil.Grid;
 	const auto Solid = [&](const float3& At) {
@@ -1937,6 +1953,20 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
 		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)),
 			T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(W.fwd), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), AntSim::math::length(Spot - W.pos) - AntCam::RideFocusCm);
+		return;
+	}
+	// Königin aus Abstand: Ihr Hinterleib ist länger als die Kammer hoch, von hinten sah man nur ihren Rücken oder Beine der anderen
+	// (PC-Lauf 4). Die Kamera sucht sich in der Kammer einen Platz mit freiem Blick auf das ganze Tier.
+	const bool bWhole = bRideQueen && RideBack >= (bQueenWhole ? 0.30f : 0.35f);
+	if (bWhole != bQueenWhole) { bQueenWhole = bWhole; S.Watch.Reset(); S.Ride.Reset(); }
+	if (bWhole)
+	{
+		const auto& Bodies = S.World.Motion.Bodies;
+		const auto& Q = Bodies[RideAnt];
+		const AntCam::Pose W = S.Watch.Step(AntSim::math::lerp(Q.thorax, Q.gaster, 0.3f), RideBack + 0.45f, DeltaSeconds, Bodies, Bodies.Length(), RideAnt, Solid);
+		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
+		const float3 F = AntCam::Turn(AntCam::Turn(W.fwd, AntSim::math::cross(W.up, W.fwd), -RidePitch * 0.0174533f), W.up, RideYaw * 0.0174533f);
+		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)), T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(F), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), RideBack);
 		return;
 	}
 	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, Solid);

@@ -64,6 +64,8 @@ public:
 	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);
 	/// Kamera im Nest (Flug, Mitlaufen): Teile weglassen, in denen sie steckt. RideAnt = Ameise unter der Kamera (-1 = keine).
 	bool bCloseCamera = false;
+	/// 1 = Kamera unter der Erde: kein Himmel, der sich in Panzern spiegelt
+	float NestInside = 0.f;
 	int32 RideAnt = -1;
 	float RideBack = 0.f; // cm hinter ihr, 0 = aus ihrer Sicht
 	/// Prüfbild: Was zwischen Kamera und PhotoLook vor dieser Ameise steht, wird weggelassen (-1 = kein Prüfbild).
@@ -111,6 +113,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CuticleInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FarInstance;
+	float NestInsideApplied = 0.f;
 	float PixelApplied = 0.f; // Größe eines Bildpunkts je cm Abstand, zuletzt an FarInstance gegeben
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;

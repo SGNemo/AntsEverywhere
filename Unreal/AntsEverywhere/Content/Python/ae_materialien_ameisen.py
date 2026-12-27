@@ -276,10 +276,10 @@ float face = abs(dot(normalize(WP), NW)); // 1 = von vorn, 0 = Rand (WP ist von 
 float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP * float3(1.0, 1.25, 1.25) - float3(0.05 * D2, 0.0, 0.0)) * 0.9);
 float3 egg = lerp(float3(0.17, 0.155, 0.110), float3(0.38, 0.35, 0.26), saturate(dotter * 1.15));
 // Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
-float3 larva = lerp(float3(0.150, 0.125, 0.082), float3(0.255, 0.222, 0.152), smoothstep(0.08, 0.75, face));
-larva = lerp(larva, float3(0.070, 0.050, 0.033), VR * (0.62 + 0.25 * D0) * smoothstep(0.45, 0.97, face)); // Darm schimmert durch, gefüttert dunkler
-larva = lerp(larva, float3(0.300, 0.225, 0.130), VA);                                     // Kopfkapsel
-float3 cocoon = lerp(float3(0.245, 0.172, 0.090), float3(0.315, 0.240, 0.142), D2);
+float3 larva = lerp(float3(0.105, 0.085, 0.055), float3(0.200, 0.170, 0.115), smoothstep(0.08, 0.75, face));
+larva = lerp(larva, float3(0.040, 0.028, 0.019), VR * (0.72 + 0.23 * D0) * smoothstep(0.25, 0.85, face)); // Darm schimmert durch, gefüttert dunkler
+larva = lerp(larva, float3(0.215, 0.150, 0.080), VA);                                     // Kopfkapsel
+float3 cocoon = lerp(float3(0.150, 0.098, 0.050), float3(0.215, 0.156, 0.088), D2) * lerp(0.72, 1.0, smoothstep(0.05, 0.6, face));
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
 cocoon = lerp(cocoon, cocoon * lerp(float3(0.90, 0.87, 0.80), float3(0.50, 0.44, 0.38), smoothstep(0.55, 0.95, D1)), smoothstep(0.45, 0.95, face) * smoothstep(0.46, 0.30, abs(LP.x)));
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
@@ -347,7 +347,7 @@ else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.84, 0.82, 0.75), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
-    col = lerp(col, float3(0.310, 0.275, 0.198), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.95 * VR));
+    col = lerp(col, float3(0.245, 0.212, 0.148), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.95 * VR));
 }
 else if (D3 > 5.5 && D3 < 6.5)
 {
@@ -367,8 +367,8 @@ else if (D3 < 3.5)
         float ab = abs(frac(p) - 0.5);
         faden = max(faden, (1.0 - smoothstep(0.02, 0.085 + breit, ab)) * smoothstep(0.9, 0.25, breit) * frac(sin(floor(p) * 12.99 + float(s) * 7.0) * 437.58));
     }
-    col *= (0.93 + 0.14 * grainy) * (1.0 - VR * 0.5);
-    col = lerp(col, col * 1.16 + 0.018, faden * (1.0 - VR));
+    col *= (0.88 + 0.24 * grainy) * (1.0 - VR * 0.5);     // Seide ist fleckig wie Pergament, nicht glatt wie eine Bohne
+    col = lerp(col, col * 1.22 + 0.010, faden * (1.0 - VR));
 }
 if (D3 > 3.5 && D3 < 5.5)
 {
@@ -390,7 +390,7 @@ Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 
 // Sub kommt zur Grundfarbe dazu: Mit doppelt so viel war die Brut im Nest cremeweiß überstrahlt (PC-Runden 24 bis 26)
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.45, 0.78, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.140, 0.085, 0.043) * (1.0 - 0.7 * VR * smoothstep(0.45, 0.97, face)) : float3(0.150, 0.092, 0.045)));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.090, 0.052, 0.026) * (1.0 - 0.8 * VR * smoothstep(0.25, 0.85, face)) : float3(0.085, 0.048, 0.022)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -505,6 +505,17 @@ def _fern_beine(h, m):
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
+def _im_nest(h, m):
+    """Unter der Erde gibt es keinen Himmel, der sich spiegeln könnte: dort lagen große hellgraue, scharf begrenzte Flecken auf den
+    Rücken und weiße Säume an den Beinen (PC-Lauf 4, 110). ImNest = 1, sobald die Kamera im Nest ist (UAntCreaturesComponent)."""
+    ao = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -350, 1300)
+    ao.set_editor_property("const_a", 1.0)
+    ao.set_editor_property("const_b", 0.35)
+    if not MEL.connect_material_expressions(h["scalar_param"](m, "ImNest", 0.0, -800, 1300), "", ao, "Alpha"):
+        h["warn"]("Ameisen-Material: ImNest nicht verbunden")
+    MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+
 def cuticle_material(h, name="M_AmeisePanzer"):
     fern = name != "M_AmeisePanzer"
     m = h["new_material"](name)
@@ -536,6 +547,7 @@ def cuticle_material(h, name="M_AmeisePanzer"):
         if ziel is None or not MEL.connect_material_property(cu, name, ziel):
             h["warn"]("Ameisen-Material: %s (Clear Coat) nicht verbunden" % name)
     MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    _im_nest(h, m)
     if fern:
         _fern_beine(h, m)
     return h["finish"](m)
@@ -565,6 +577,7 @@ def brood_material(h):
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(h["const1"](m, 0.35, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    _im_nest(h, m)
     return h["finish"](m)
 
 
