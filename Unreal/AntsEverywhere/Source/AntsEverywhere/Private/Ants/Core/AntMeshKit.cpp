@@ -453,6 +453,9 @@ namespace AntVis
         MeshData out;
         const int d = detail >= 2 ? 1 : detail; // Teile in grob
         const float3 up(0, 1, 0), fwd(0, 0, 1);
+        const float nod = AP_HeadDown;
+        const float3 fwdH(0, -std::sin(nod), std::cos(nod)), upH(0, std::cos(nod), std::sin(nod)); // Kopf hängt wie in der Nähe schräg nach unten (AP_HeadNod)
+        const float3 headC = float3(0, 0, AntSim::AntShape::HeadToThorax) + (fwdH - fwd) * AP_NeckArm;
         if (detail >= 2)
         {
             // ganz fern: drei Ovale + Beine/Fühler als dünne Stäbe
@@ -462,7 +465,7 @@ namespace AntVis
         }
         else
         {
-            out.Append(MK_Baked(Part::Head, d), float3(0, 0, AntSim::AntShape::HeadToThorax), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Head, d), headC, fwdH, upH, float3(1.0f));
             out.Append(MK_Baked(Part::Mesosoma, d), float3(0.0f), fwd, up, float3(1.0f));
             out.Append(MK_Baked(Part::Petiole, d), float3(0.0f, -0.002f, -0.5f * (0.043f + AntSim::AntShape::ThoraxToGaster - 0.0986f)), fwd, up, float3(0.56f, 1.0f, 1.0f));
             out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, 0.034f - AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.03f, 1.03f, 0.93f)); // Maße wie AntPose.cpp
@@ -493,17 +496,16 @@ namespace AntVis
         for (int sd = 0; sd < 2; sd++)
         {
             int ab = RigLayout::Legs * 3 + sd * 3;
-            const float3 socket(j[ab].x < 0.0f ? -0.0174f : 0.0174f, 0.0215f, AntSim::AntShape::HeadToThorax + 0.0172f);
+            const float3 socket = headC + float3(j[ab].x < 0.0f ? -0.0174f : 0.0174f, 0.0f, 0.0f) + upH * 0.0215f + fwdH * 0.0172f;
             MK_Rod(out, scape, detail < 2 ? socket : j[ab], j[ab + 1], 0.010f * slim, up);
             MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.0088f * slim, up);
         }
-        const float3 headC(0, 0, AntSim::AntShape::HeadToThorax);
         if (detail < 2)
             for (int sd = -1; sd <= 1; sd += 2)
             {
-                float3 root = headC + fwd * 0.0389f + float3((float)sd * 0.0215f, 0, 0) - up * 0.0042f;
-                float3 dir = m::normalizesafe(fwd * 0.936f - float3((float)sd * 0.352f, 0, 0), fwd);
-                out.Append(sd < 0 ? mandL : mandR, root, dir, up, float3(0.0388f));
+                float3 root = headC + fwdH * 0.0389f + float3((float)sd * 0.0215f, 0, 0) - upH * 0.0042f;
+                float3 dir = m::normalizesafe(fwdH * 0.936f - float3((float)sd * 0.352f, 0, 0), fwdH);
+                out.Append(sd < 0 ? mandL : mandR, root, dir, upH, float3(0.0388f));
             }
         return out;
     }
