@@ -147,6 +147,7 @@ template <typename V> static void Walk(AntSystem& o, V& v)
     v("TaskStim", o.TaskStim);
     v("StimOn", o.StimOn);
     v("ForagerRest", o.ForagerRest);
+    v("WaitMap", o.WaitMap);
     v("RestLoad", o.RestLoad);
     v("Huddle", o.Huddle);
     v("hungryLarvae", o.hungryLarvae);

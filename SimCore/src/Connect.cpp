@@ -40,7 +40,7 @@ namespace AntSim
         if (tipRequest[0] >= 0) tipRequest[0] = c.Index(tipRequest[0]);
         crowd.Move(Crowd); crowd.Move(Huddle); crowd.Move(RestLoad);
         CrowdTouchedFor = nullptr; // beim nächsten Zählen ganz neu
-        k.Move(FoodTrail);
+        k.Move(FoodTrail); k.Move(WaitMap);
         // Reize: je Zone nebeneinander alle Aufgaben
         NativeArray<float> stim(zone.Count() * Task::Count);
         for (int i = 0; i < TaskStim.Length(); i++) stim[zone.Index(i / Task::Count) * Task::Count + i % Task::Count] = TaskStim[i];

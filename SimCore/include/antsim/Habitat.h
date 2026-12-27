@@ -290,6 +290,7 @@ namespace AntSim
         NativeArray<HabitatItem> Items;       // Platz kind - 1, kind None = frei
         NativeArray<Aphid> Aphids;
         NativeArray<Prey> PreyItems;
+        static float PreyVigor(const Prey& p); // 1 = frisch, 0 = fast überwältigt
         NativeArray<InsectBody> Insects;      // [nicht speichern] zu PreyItems, nur Darstellung
         Beetle Ladybird;                      // Marienkäfer an der Pflanze
         BeetleBody LadybirdBody;              // [nicht speichern] ... nur Darstellung

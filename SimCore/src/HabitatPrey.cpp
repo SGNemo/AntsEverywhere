@@ -43,6 +43,8 @@ namespace AntSim
         int Near(float v) { return (int)math::floor(v + 0.5f); }
     }
 
+    float Habitat::PreyVigor(const Prey& p) { return Vigor(p); }
+
     // ---- Boden für die Insekten --------------------------------------------------------------------------------------
 
     /// Höhe der Bodenoberfläche, zwischen den Säulen gemittelt.
@@ -267,7 +269,13 @@ namespace AntSim
                 p.loose = p.holders > 0 ? 0.0f : p.loose + dt;
                 // Große Beute stirbt erst, wenn mehrere sie an Beinen und Fühlern strecken; eine allein richtet wenig aus
                 const float pull = p.kind == PreyKind::FruitFly ? 1.0f : math::min(1.0f, (float)p.holders / math::max(1.0f, Settings->preyTeam));
-                p.life -= (float)p.holders * dt * pull * pull / (p.kind == PreyKind::Cricket ? math::max(0.1f, Settings->preyTough) : 1.0f);
+                float harm = (float)p.holders * pull * pull;
+                if (p.kind == PreyKind::Cricket)
+                {
+                    harm /= math::max(0.1f, Settings->preyTough);
+                    if (Settings->preyFight > 0.0f) harm = math::min(harm, LookOf(p).life / (60.0f * Settings->preyFight)); // auch viele brauchen Minuten: so lange sieht man sie kämpfen
+                }
+                p.life -= harm * dt;
                 bool free = p.loose > 0.4f;
                 if (p.holders > 0 && rng.NextFloat() < dt * k.slip * Vigor(p) * warm * math::max(0.0f, 1.0f - (float)(p.holders - 1) / k.need)) { free = true; Stats[HabitatStat::PreyEscapes]++; }
                 if (p.life <= 0.0f) { KillPrey(p); Stats[HabitatStat::PreyKills]++; }
@@ -368,6 +376,7 @@ namespace AntSim
         if (p.state == PreyState::Dead) return true;
         if (p.state == PreyState::Air) return false;
         const PreyLook& k = LookOf(p);
+        if (p.kind == PreyKind::Cricket && p.state == PreyState::Held && p.holders >= 10) return false; // an Beinen und Fühlern ist kein Platz mehr, sonst stecken sie im Leib der Grille (Annahme)
         // Schon gepackt: leicht dazuzukommen. Satte Kolonie: meist beißen sie nur kurz zu und lassen das Tier laufen.
         float chance = p.state == PreyState::Held ? 0.9f : math::lerp(0.9f, k.grab, Vigor(p)) * (PreyWanted < 0.05f && p.kind == PreyKind::FruitFly ? 0.15f : 1.0f);
         if (p.state != PreyState::Held) Stats[HabitatStat::PreyTries]++;

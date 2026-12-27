@@ -1,5 +1,6 @@
 // nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]   Kolonie rechnen und speichern
 // nestlab mitlaufen SPIELSTAND [Proben]                    Mitlauf-Kamera und freien Flug prüfen (AntRideCam.h)
+// nestlab pflege SPIELSTAND [Proben]                       Wie viel der Königin zeigt ant.kamera pflege (mit Leibern und Brut im Weg)?
 // nestlab steine SPIELSTAND                               Mitlauf-Kamera in Steinen oder außerhalb des Beckens?
 // nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
@@ -49,6 +50,36 @@ static int Rechnen(int c, char** v)
 	SaveSnapshot s; s.Capture(w);
 	auto b = s.Pack();
 	std::ofstream(v[2], std::ios::binary).write((const char*)b.data(), (std::streamsize)b.size());
+	return 0;
+}
+
+static int Pflege(int c, char** v)
+{
+	std::ifstream in(v[2], std::ios::binary);
+	std::vector<char> b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	SoilSettings soil; AntSettings ants; MotionSettings mot; SimWorld w;
+	if (int e = SaveGame::Load((const byte*)b.data(), b.size(), w, &soil, &ants, &mot)) { std::printf("Laden: Fehler %d\n", e); return 1; }
+	const GridInfo g = w.Soil.Grid; const float dt = 1.0f / 30.0f;
+	auto fest = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
+	AntRigSystem rig; rig.Ensure(w.Ants.Ants.Length()); AntVis::PoseFrame f; AntVis::PoseSettings ps; CutInfo cut;
+	const float weit[3] = { 0.6f, 0.9f, 1.5f }; double alt[3] = {}, neu[3] = {}; int gut[3][2] = {}, n = 0;
+	const int proben = c > 3 ? std::atoi(v[3]) : 20;
+	for (int k = 0; k < proben; k++, n++)
+	{
+		for (int s = 0; s < 60; s++) { w.Step(10); w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil); }
+		const float3 mitte = w.Motion.Bodies[0].thorax;
+		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000); rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+		f.Tick(dt); AntVis::BuildFrame(f, w, rig, cut, mitte, ps); AntVis::ShareBrood(f, w);
+		for (int q = 0; q < 3; q++)
+			for (int mit = 0; mit < 2; mit++)
+			{
+				AntCam::WatchCam cam;
+				const AntCam::Pose p = cam.Step(mitte, weit[q], dt, w.Motion.Bodies, w.Motion.Bodies.Length(), 0, fest, mit ? &w.Motion.BroodShape : nullptr);
+				const float s = AntCam::WatchCam::Seen(p.pos, w.Motion.Bodies, w.Motion.Bodies.Length(), 0, &w.Motion.BroodShape);
+				(mit ? neu : alt)[q] += s; gut[q][mit] += s >= 0.6f;
+			}
+	}
+	for (int q = 0; q < 3; q++) std::printf("Abstand %.1f cm: Königin frei zu sehen ohne Brut-Kenntnis %.2f (gut in %d von %d), mit %.2f (gut in %d von %d)\n", weit[q], alt[q] / n, gut[q][0], n, neu[q] / n, gut[q][1], n);
 	return 0;
 }
 
@@ -272,7 +303,7 @@ static int Zeigen(int c, char** v)
 			continue;
 		}
 		const bool ganz = reiter >= 0 && zurueck >= 0.35f && w.Ants.Ants[reiter].state == AntState::Queen && !std::getenv("VONHINTEN");
-		if (ganz) { const AntBody& Q = w.Motion.Bodies[reiter]; sicht = schau.Step(math::lerp(Q.thorax, Q.gaster, 0.3f), zurueck + 0.45f, dt, w.Motion.Bodies, w.Motion.Bodies.Length(), reiter, fest); }
+		if (ganz) { const AntBody& Q = w.Motion.Bodies[reiter]; sicht = schau.Step(math::lerp(Q.thorax, Q.gaster, 0.3f), zurueck + 0.45f, dt, w.Motion.Bodies, w.Motion.Bodies.Length(), reiter, fest, &w.Motion.BroodShape); }
 		else if (reiter >= 0 && reiter < w.Motion.Bodies.Length()) sicht = ride.Step(w.Motion.Bodies[reiter], dt, 0, 0, zurueck, fest);
 		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000);
 		rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
@@ -432,6 +463,7 @@ int main(int c, char** v)
 	if (a == "rechnen" && c > 4) return Rechnen(c, v);
 	if (a == "zeigen" && c > 3) return Zeigen(c, v);
 	if (a == "seiten" && c > 2) return Seiten(v);
+	if (a == "pflege" && c > 2) return Pflege(c, v);
 	if (a == "steine" && c > 2) return Steine(c, v);
 	if (a == "mitlaufen" && c > 2) return Mitlaufen(c, v);
 	std::printf("nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]\nnestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]\nnestlab mitlaufen SPIELSTAND [Proben]\n");

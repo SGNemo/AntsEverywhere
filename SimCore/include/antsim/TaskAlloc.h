@@ -275,6 +275,7 @@ namespace AntSim
         NativeArray<float> restLoad;     // Belegung der Ruheplätze je 4-mm-Block (AntSystem::RestLoad)
         NativeArray<byte> cells;         // [ReadOnly]
         NativeArray<ushort> distRest;    // [ReadOnly] 0 = Kammer
+        NativeArray<int> waitMap;        // draußen Wartende im Umkreis (AntSystem::WaitMap)
         NativeArray<int4> foragerRest;   // ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;         // Schlafende je 4-mm-Zelle
         NativeArray<int> taskCount;      // Ameisen je Aufgabe, [Task::Asleep] = schlafend

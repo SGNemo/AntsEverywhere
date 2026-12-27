@@ -181,6 +181,7 @@ namespace AntSim
         NativeArray<AntTask> tasks;
         NativeArray<float> taskStim;       // [ReadOnly]
         NativeArray<float> restLoad;       // [ReadOnly] Belegung der Ruheplätze, 1 = voll (AntSystem::RestLoad)
+        NativeArray<int> waitMap;          // [ReadOnly] draußen Wartende im Umkreis (AntSystem::WaitMap)
         NativeArray<int4> foragerRest;     // [ReadOnly] ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
@@ -223,6 +224,7 @@ namespace AntSim
         bool ByFood(int3 c) const;
         bool Still(int i, float up = 1.0f) const;
         float Squeeze() const;
+        int Waiting(int3 c) const;
         bool InDoorway(int3 c) const;
         bool WaitsOutside(const Ant& a, int i, int3 c);
         bool InPassage(int3 c) const;
