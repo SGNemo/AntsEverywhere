@@ -425,7 +425,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::Cu
 			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Up).GetSafeNormal()) * FQuat(FVector::UpVector, -P.Yaw);
 			FVector At = P.T.GetLocation();
 			At.Z = g.origin.y + H * g.cell - 0.005;
-			X = FTransform(Rot * ImportRot, At, P.T.GetScale3D() * Fit);
+			X = FTransform(Rot * ImportRot, At, P.T.GetScale3D() * FMath::Max(Fit, 0.0001f)); // 0 = hier hinge er in der Luft
 		}
 		else X.AddToTranslation(FVector(0, 0, Diff * g.cell));
 		C->UpdateInstanceTransform(P.Index, X, false, false, true);
