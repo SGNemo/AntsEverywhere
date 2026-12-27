@@ -84,6 +84,7 @@ namespace AntSim
             if (Habitat::InFall(fall, grid.Column(n), n.y) && !Habitat::InFall(fall, grid.Column(c), c.y)) continue;
             bool floor;
             if (!Standable(n, floor)) continue;
+            if (!floor && dy >= 0 && !grid.TubeColumn(n.x, n.z) && AtSurface(n)) continue; // draußen nicht an der Scheibe hoch (wie AntJobs.cpp)
             float3 dir = math::normalize(float3(d));
             float w = (floor ? 1.0f : p.glassWalk) * math::exp((atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading));
             if (atSurface)

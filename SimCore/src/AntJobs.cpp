@@ -683,6 +683,8 @@ namespace AntSim
             int soilFaces, glassFaces;
             Contacts(n, soilFaces, glassFaces);
             if (soilFaces + glassFaces == 0) continue; // Ameisen fliegen nicht
+            // Draußen nicht an der Scheibe hoch: in der Natur-Ansicht gibt es kein Glas, dort hingen die Tiere frei in der Luft. Wer schon daran sitzt, klettert hinab
+            if (soilFaces == 0 && dy >= 0 && !grid.TubeColumn(n.x, n.z) && AtSurface(n)) continue;
             float open = Openness(n, 1, 1.0f);
             if (open < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
 
