@@ -5,7 +5,7 @@ Misst zwei **fertig gebaute** Projektordner abwechselnd mit `ant.bench`, macht v
 
 ```
 "G:\UnrealEngine\UE_5.9\Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe" Tools\PcVergleich\vergleich.py ^
-  --alt "E:\...-backup-...\Unreal\AntsEverywhere" --neu "E:\AntsEverywhere-Unreal\Unreal\AntsEverywhere" --ziel "E:\AntsEverywhere-Vergleich"
+  --alt "E:\...-backup-...\Unreal\AntsEverywhere" --neu "G:\Projekte\AntsEverywhere-Unreal\Unreal\AntsEverywhere" --ziel "G:\Projekte\AntsEverywhere-Unreal\_lokal\Vergleich"
 ```
 
 - `--probe` prüft nur, ob alles da ist. `--laeufe 1 --mehr ""` ist die kurze Fassung.
