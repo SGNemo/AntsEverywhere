@@ -315,17 +315,18 @@ namespace Deko
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
 	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
-	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, float3& up)
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, float3& up, bool anfang)
 	{
 		const AntSim::GridInfo& g = w.Soil.Grid;
-		const int cx = column % g.size.x, cz = column / g.size.x, mid = w.Soil.HeightMap[column];
+		auto H = [&](int x, int z) { const int k = x + g.size.x * z; return anfang ? w.Soil.InitialHeight[k] - 1 : w.Soil.HeightMap[k]; };
+		const int cx = column % g.size.x, cz = column / g.size.x, mid = H(cx, cz);
 		float s = 0, sh = 0, sx = 0, sz = 0, sxx = 0, szz = 0;
 		for (int dz = -2; dz <= 2; dz++)
 			for (int dx = -2; dx <= 2; dx++)
 			{
 				const int x = cx + dx, z = cz + dz;
 				if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
-				const int h = w.Soil.HeightMap[x + g.size.x * z];
+				const int h = H(x, z);
 				if (h < mid - 4 || h > mid + 4) continue;
 				const float k = (float)((3 - std::abs(dx)) * (3 - std::abs(dz)));
 				s += k; sh += k * (float)(h + 1);
@@ -335,16 +336,30 @@ namespace Deko
 		height = sh / s;
 		const float ax = sxx > 0 ? sx / sxx : 0.0f, az = szz > 0 ? sz / szz : 0.0f;
 		up = m::normalize(float3(-ax, 1.0f, -az));
-		float passt = 1.0f;
-		for (int k = 0; k < 8 && rand > 0.0f; k++)
+		if (rand <= 0.0f) return 1.0f;
+
+		// Kein Fleck darf in der Luft hängen: Ameisen sind 1 mm hoch, im PC-Lauf 5 lagen schwebende Krümel auf ihren Köpfen. Erst
+		// kleiner machen, wo er mehr als gut 1 mm absteht, dann den Rest so weit absenken, dass er höchstens 0,75 mm absteht.
+		constexpr int Ringe = 6;
+		auto Luft = [&](float r, int k) // so viele Zellen hängt der Fleck dort über der Erde (negativ: steckt darin)
 		{
-			const float dx = rand * std::cos(0.7853982f * (float)k), dz = rand * std::sin(0.7853982f * (float)k);
+			const float dx = r * std::cos(0.5235988f * (float)k), dz = r * std::sin(0.5235988f * (float)k);
 			const int x = cx + (int)std::lround(dx), z = cz + (int)std::lround(dz);
-			if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
-			const float fehl = std::fabs(height + ax * dx + az * dz - (float)(w.Soil.HeightMap[x + g.size.x * z] + 1));
-			passt = m::min(passt, 1.15f / m::max(1.15f, fehl)); // bis gut 1 mm merkt man nichts
-		}
-		return m::max(passt, 0.35f);
+			return x < 0 || z < 0 || x >= g.size.x || z >= g.size.z ? 0.0f : height + ax * dx + az * dz - (float)(H(x, z) + 1);
+		};
+		float passt = 1.0f, hoch = 0.0f;
+		for (int ring = Ringe; ring >= 1; ring--)
+			for (int k = 0; k < 12; k++)
+			{
+				const float luft = Luft(rand * (float)ring / Ringe, k);
+				if (luft > 1.25f) passt = m::min(passt, (float)(ring - 1) / Ringe);
+				else if (luft < -1.15f) passt = m::min(passt, m::max(0.35f, -1.15f / luft));
+			}
+		if (passt < 0.3f) return 0.0f;
+		for (int ring = 0; ring <= Ringe; ring++)
+			for (int k = 0; k < 12; k++) hoch = m::max(hoch, Luft(rand * passt * (float)ring / Ringe, k));
+		height -= m::max(0.0f, hoch - 0.75f);
+		return passt;
 	}
 
 	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out)
@@ -513,7 +528,15 @@ namespace Deko
 					const float h = gr.Height(x, z), e = 3.0f * s;
 					const float2 k(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
 					if (m::max(std::fabs(k.x), std::fabs(k.y)) > 0.9f) continue;
-					out.push_back(Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f));
+					Inst fleck = Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f);
+					if (fleck.column >= 0)
+					{
+						float hoehe;
+						fleck.scale *= Aushub(w, fleck.column, Fleckrand(fleck.mesh) * s / gr.g.cell, hoehe, fleck.up, true);
+						if (fleck.scale <= 0.0f) continue;
+						fleck.pos.y = m::min(fleck.pos.y, gr.g.origin.y + hoehe * gr.g.cell - 0.005f);
+					}
+					out.push_back(fleck);
 				}
 		}
 
