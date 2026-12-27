@@ -133,8 +133,22 @@ namespace AntSim
                 restLoad[k] = restLoad[k] + (a.state == AntState::Queen ? 4.0f : 1.0f); // die Königin braucht mehr Platz
             }
             int waiting = 0;
+            if (waitMap.IsCreated()) std::fill_n(waitMap.data, waitMap.Length(), 0);
             for (int i = 1; i < ants.Length(); i++)
-                if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
+            {
+                const int3 at = ants[i].cell;
+                // Auch wer ohne Aufgabe schon auf dem Heimweg ist, will hinein: Zählt sie nicht mit, laufen alle zugleich auf wenige freie Plätze los
+                const bool idle = ants[i].state == AntState::Explore && i < tasks.Length() && tasks[i].task == Task::Rest;
+                if ((ants[i].state != AntState::Rest && !idle) || !grid.InBounds(at) || !AntUtil::AtSurface(grid, heightMap, initialHeight, at)) continue;
+                waiting++;
+                if (idle || !waitMap.IsCreated()) continue;
+                for (int dz = -C; dz <= C; dz += C)
+                for (int dx = -C; dx <= C; dx += C)
+                {
+                    const int3 q((at.x + dx) / C * C, at.y, (at.z + dz) / C * C);
+                    if (at.x + dx >= 0 && at.z + dz >= 0 && grid.InBounds(q)) waitMap[grid.Column(q)] = waitMap[grid.Column(q)] + 1;
+                }
+            }
             stats[AntStat::RestWaiting] = waiting;
             const float tight = TaskRules::Tight(s, waiting, (int)ants.Length()), room = s.restRoom * tight, airRoom = s.restAir * tight;
             // Plätze je belegtem Block zählen (jeder für sich, darum auf alle Kerne verteilt)
@@ -383,6 +397,8 @@ namespace AntSim
                 // Der Platz draußen macht sie auch nicht zur Sammlerin.
                 bool queued = 2 * restOver > restPlaces && WaitsOutside(a, i, a.cell);
                 bool atDoor = distOut[ci] <= 25 && !queued;
+                const int3 door = queued ? doors.Near(grid, a.cell) : a.cell;
+                const int doorZone = queued ? zones.Index(math::clamp(door, int3(0, 0, 0), grid.size - 1)) : z, deepZone = queued ? zones.Index(math::clamp(door - int3(0, TaskZones::Cell, 0), int3(0, 0, 0), grid.size - 1)) : z;
                 for (int k = 0; k < T - 1; k++)
                 {
                     int t = 1 + (start - 1 + k) % (T - 1);
@@ -395,6 +411,7 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || atDoor)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
+                    if (t == Task::Dig && queued) S = math::max(S, math::max(taskStim[doorZone * T + t], taskStim[deepZone * T + t])); // sie gräbt nicht hier, sondern am Eingang mit
                     float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;

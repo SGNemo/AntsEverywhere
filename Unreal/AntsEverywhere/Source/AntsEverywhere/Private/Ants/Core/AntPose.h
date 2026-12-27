@@ -236,6 +236,7 @@ namespace AntVis
         float3 feet, fwd, up;       // Punkt am Boden unter der Mitte (cm)
         float walked = 0.0f, speed = 0.0f; // cm, cm/s
         float dead = 0.0f;          // 0..1 umgefallen
+        float vigor = 1.0f;         // Kraft: 1 frisch, 0 fast überwältigt
         float left = 1.0f;          // so viel ist noch da
         float time = 0.0f;          // s Anzeigezeit
         unsigned id = 0;

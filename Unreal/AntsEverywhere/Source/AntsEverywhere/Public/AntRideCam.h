@@ -172,9 +172,10 @@ namespace AntCam
 			return std::min(Want, D - 0.1f);
 		}
 
-		/// Wie viel von einem Tier ist zu sehen (0 bis 1)? Zählt nur, was andere Leiber verdecken; dicht vor der Kamera zählt mehr.
+		/// Wie viel von einem Tier ist zu sehen (0 bis 1)? Zählt, was andere Leiber und liegende Brut (Balls: Mitte und Halbmesser,
+		/// AntMotion::BroodShape) verdecken; dicht vor der Kamera zählt mehr.
 		template <class TBodies>
-		static float Seen(const float3& Eye, const TBodies& Bodies, int Count, int Self)
+		static float Seen(const float3& Eye, const TBodies& Bodies, int Count, int Self, const std::vector<AntSim::float4>* Balls = nullptr)
 		{
 			const auto& B = Bodies[Self];
 			float Sum = 0.f;
@@ -198,6 +199,15 @@ namespace AntCam
 						bFree = m::length(Q - W * (S / L)) > Wide[k] * K + 0.02f;
 					}
 				}
+				if (Balls)
+					for (size_t i = 0; i < Balls->size() && bFree; i++)
+					{
+						const AntSim::float4& Q4 = (*Balls)[i];
+						if (Q4.w <= 0.f) continue;
+						const float3 Q = float3(Q4.x, Q4.y, Q4.z) - Eye;
+						const float S = std::clamp(m::dot(Q, W) / L, 0.f, L);
+						bFree = m::length(Q - W * (S / L)) > Q4.w + 0.01f;
+					}
 				Sum += bFree ? 1.f : 0.f;
 			}
 			return Sum / 6.f;
@@ -206,7 +216,7 @@ namespace AntCam
 		/// Ein Bild weiter. Target = worauf sie schaut, Dist = gewünschter Abstand (cm).
 		/// Bodies/Count: wer im Weg steht, zählt gegen einen Platz. Self = die Beobachtete (-1 = keine).
 		template <class TBodies, class TSolid>
-		Pose Step(const float3& Target, float Dist, float Dt, const TBodies& Bodies, int Count, int Self, TSolid&& Solid)
+		Pose Step(const float3& Target, float Dist, float Dt, const TBodies& Bodies, int Count, int Self, TSolid&& Solid, const std::vector<AntSim::float4>* Balls = nullptr)
 		{
 			Dist = std::clamp(Dist, MinDist, MaxDist);
 			const bool bNew = !bHas || m::length(Target - at) > 1.f;
@@ -240,7 +250,7 @@ namespace AntCam
 							for (const float3& O : { Side, Side * -1.f, Over, Over * -1.f })
 								Score += 0.5f * std::max(Clear(From + D * L, m::normalizesafe(O * 0.45f - D, D * -1.f), 0.6f * L, Solid), 0.f) / (0.6f * L);
 						}
-						if (Self >= 0) Score += 4.f * Seen(From + D * L, Bodies, Count, Self) - 1.f * std::fabs(L / Dist - 1.f);
+						if (Self >= 0) Score += 4.f * Seen(From + D * L, Bodies, Count, Self, Balls) - 1.f * std::fabs(L / Dist - 1.f);
 						if (!bNew && m::dot(D, m::normalizesafe(seat, D)) > 0.95f) Score += 0.8f; // lieber stehen bleiben
 						if (Score > Best) { Best = Score; Pick = D * L; }
 					}

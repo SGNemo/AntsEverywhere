@@ -1949,7 +1949,7 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	{
 		const auto& Bodies = S.World.Motion.Bodies;
 		const float3 Spot = SimSpace::ToSim(Look);
-		const AntCam::Pose W = S.Watch.Step(Spot, RideBack, DeltaSeconds, Bodies, Bodies.Length(), WatchWhat == 1 ? RideAnt : -1, Solid);
+		const AntCam::Pose W = S.Watch.Step(Spot, RideBack, DeltaSeconds, Bodies, Bodies.Length(), WatchWhat == 1 ? RideAnt : -1, Solid, &S.World.Motion.BroodShape);
 		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
 		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)),
 			T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(W.fwd), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), AntSim::math::length(Spot - W.pos) - AntCam::RideFocusCm);
@@ -1963,7 +1963,7 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	{
 		const auto& Bodies = S.World.Motion.Bodies;
 		const auto& Q = Bodies[RideAnt];
-		const AntCam::Pose W = S.Watch.Step(AntSim::math::lerp(Q.thorax, Q.gaster, 0.3f), RideBack + 0.45f, DeltaSeconds, Bodies, Bodies.Length(), RideAnt, Solid);
+		const AntCam::Pose W = S.Watch.Step(AntSim::math::lerp(Q.thorax, Q.gaster, 0.3f), RideBack + 0.45f, DeltaSeconds, Bodies, Bodies.Length(), RideAnt, Solid, &S.World.Motion.BroodShape);
 		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
 		const float3 F = AntCam::Turn(AntCam::Turn(W.fwd, AntSim::math::cross(W.up, W.fwd), -RidePitch * 0.0174533f), W.up, RideYaw * 0.0174533f);
 		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)), T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(F), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), RideBack);

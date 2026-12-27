@@ -37,6 +37,7 @@ namespace AntSim
         int preyCount = 6;              // Fruchtfliegen auf dem Teller
         float preyTeam = 4.0f;          // so viele müssen an großer Beute ziehen, bis sie voll Schaden nimmt; weniger brauchen viel länger (Annahme)
         float preyTough = 4.0f;         // so viel länger hält große Beute (Grille) durch, bis sie überwältigt ist (Annahme)
+        float preyFight = 12.0f;        // ... und so viele Minuten wehrt sich eine gesunde Grille mindestens, auch wenn viele sie halten (eine geschwächte nach ihrem Rest an Kraft kürzer; Annahme), 0 = keine Grenze
         float preyWeak = 0.35f;         // so viel Kraft hat ein Insekt noch, das der Halter hineinlegt (Halter geben große Beute geschwächt oder tot, sonst entkommt sie; Zahl ist Annahme), 1 = gesund
         // ---- Zweite Zuckerschale, nur für Versuche (Abnahmetest "Zwei Quellen"), gleich weit vom Nest wie die erste
         bool sugar2On = false;

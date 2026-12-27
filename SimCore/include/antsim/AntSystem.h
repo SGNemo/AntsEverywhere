@@ -91,6 +91,7 @@ namespace AntSim
         NativeArray<float> TaskStim;
         NativeArray<byte> StimOn;     // je Zone: irgendein Reiz ist nicht 0
         NativeArray<int4> ForagerRest;       // Plätze ruhender Sammlerinnen: [0].x = Anzahl, danach Zelle und Zahl der Nachbarinnen (≤ 3 Zellen)
+        NativeArray<int> WaitMap;           // draußen Wartende im Umkreis von 12 × 12 mm, je 4-mm-Feld (an dessen erster Spalte)
         NativeArray<float> RestLoad;        // Ruhende je Ruheplatz im 4-mm-Block (1 = voll)
         NativeArray<int> Huddle;
         std::vector<int3> hungryLarvae;    // Zellen der Larven, die gefüttert werden wollen

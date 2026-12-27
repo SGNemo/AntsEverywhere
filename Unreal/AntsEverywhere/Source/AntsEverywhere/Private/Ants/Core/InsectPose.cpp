@@ -73,6 +73,13 @@ namespace AntVis
             { float3(0.100f, -0.080f, 0.150f), float3(0.340f, 0.0f, 0.100f), 0.200f, 0.270f, 0.050f },
             { float3(0.105f, -0.050f, 0.030f), float3(0.300f, 0.0f, -0.420f), 0.480f, 0.500f, 0.125f } };
 
+        /// Wie heftig sie sich gepackt wehrt: in Schüben, und mit jedem Biss schwächer, bis sie nur noch zuckt.
+        float IP_Fight(const InsectLook& a)
+        {
+            const float bout = m::saturate(0.62f + 0.75f * std::sin(0.9f * a.time + 1.7f * std::sin(0.37f * a.time)));
+            return m::lerp(0.12f, 1.0f, m::saturate(a.vigor)) * m::lerp(0.18f, 1.0f, bout);
+        }
+
         /// Beine beider Tiere. lift = Höhe des Körper-Ursprungs über dem Boden (Körperlängen).
         void IP_Legs(PoseFrame& f, const InsectLook& a, const IP_Frame& b, const IP_Leg* legs, float lift, float stride, int count, float4 data)
         {
@@ -98,7 +105,7 @@ namespace AntVis
                 {
                     // Zappelt: jedes Bein strampelt für sich
                     float w = 17.0f + 9.0f * r1;
-                    foot += float3(0.08f * std::sin(w * t + 6.0f * r2), 0.09f + 0.09f * std::sin(1.3f * w * t + 5.0f * r1), 0.12f * std::cos(w * t + 3.0f * r2));
+                    foot += float3(0.08f * std::sin(w * t + 6.0f * r2), 0.09f + 0.09f * std::sin(1.3f * w * t + 5.0f * r1), 0.12f * std::cos(w * t + 3.0f * r2)) * IP_Fight(a);
                 }
                 else if (a.state == PreyState::Air)
                     foot = float3(foot.x * 0.8f, g.hip.y - 0.22f, foot.z - 0.12f * (float)pair - 0.02f); // hängen nach hinten
@@ -187,7 +194,7 @@ namespace AntVis
             b.up = m::normalizesafe(a.up, float3(0, 1, 0));
             b.fwd = m::normalizesafe(a.fwd - b.up * m::dot(a.fwd, b.up), float3(0, 0, 1));
             float3 s0 = m::cross(b.up, b.fwd);
-            const float wild = a.state == PreyState::Held ? 1.0f : 0.0f;
+            const float wild = a.state == PreyState::Held ? IP_Fight(a) : 0.0f;
             float roll = a.dead * (IP_Hash(a.id, 3u) < 0.5f ? -1.35f : 1.35f) + 0.25f * wild * std::sin(8.0f * a.time);
             float lift = m::lerp(0.185f - 0.03f * wild, 0.13f, a.dead);
             b.at = a.feet + b.up * (lift * len);

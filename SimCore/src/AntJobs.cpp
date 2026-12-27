@@ -161,11 +161,20 @@ namespace AntSim
     /// Sitzt sie im Nest so dicht am Ausgang, dass sie anderen den Weg versperrt?
     bool AntDecideJob::InDoorway(int3 c) const { const int d = distOut[grid.Index(c)]; return ts.restDoor > 0 && d != Far && d < ts.restDoor; }
 
+    /// So viele warten draußen im Umkreis von 12 × 12 mm um diese Zelle.
+    int AntDecideJob::Waiting(int3 c) const
+    {
+        if (!waitMap.IsCreated() || ts.waitSpace <= 0) return 0;
+        const int C = CrowdGrid::Cell;
+        c = math::clamp(c, int3(0, 0, 0), grid.size - 1);
+        return waitMap[grid.Column(int3(c.x / C * C, c.y, c.z / C * C))];
+    }
+
     bool AntDecideJob::WaitsOutside(const Ant& a, int i, int3 c)
     {
         if (tasksOn == 0 || ts.restRoom <= 0.0f || !restLoad.IsCreated() || i < 0 || (a.state != AntState::Rest && a.state != AntState::Explore) || tasks[i].task != Task::Rest || a.age < p.callowAge ||
-            restWaiting <= restPlaces - restOver || restWaiting <= 0 || !AtSurface(c) || IsCold(c)) return false;
-        float enter = math::max(0.0f, (float)(restPlaces - restOver)) / (float)restWaiting;
+            restWaiting <= math::min(restPlaces - restOver, ts.waitEnter > 0 ? ts.waitEnter : 1 << 30) || restWaiting <= 0 || !AtSurface(c) || IsCold(c)) return false;
+        float enter = math::max(0.0f, math::min((float)(restPlaces - restOver), ts.waitEnter > 0 ? (float)ts.waitEnter : 1e9f)) / (float)restWaiting; // auch bei viel Platz nur so viele zugleich, wie durchs Loch passen
         return (float)(math::hash(uint2((uint)i ^ 0x0a17u, (uint)(time / 30.0f))) % 1000u) >= 1000.0f * enter;
     }
 
@@ -465,7 +474,10 @@ namespace AntSim
         if (waits)
         {
             passage = InPassage(c);
-            if (!passage && !ByFood(c) && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= math::max((float)ts.foragerDoor, 20.0f)) { a.stepLength = p.restPause; return; } // dicht am Eingang bleibt der Boden frei
+            // Sitzen hier zu viele, geht ein Teil von ihnen weiter (für 20 s gleich entschieden), nicht alle zugleich
+            const int near = Waiting(c);
+            const bool roomy = near <= ts.waitSpace || ts.waitSpace <= 0 || (int)(math::hash(uint2((uint)self ^ 0x0e01u, (uint)(time / 20.0f + a.threshold * 7.0f))) % (uint)near) < ts.waitSpace;
+            if (!passage && !ByFood(c) && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && roomy && math::length(float2((c - doors.Near(grid, c)).xz())) >= math::max((float)ts.foragerDoor, 20.0f)) { a.stepLength = p.restPause; return; } // dicht am Eingang bleibt der Boden frei
             awake = true;
         }
         int dHere = field[ci];
@@ -770,7 +782,14 @@ namespace AntSim
             else if (mode == ModeRest || mode == ModeBrood)
             {
                 if (waits && passage) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nicht im Durchgang warten: zurück auf den freien Platz
-                else if (waits) e -= 2.0f * p.homeBias * math::dot(dir, toNest) + math::min(2.0f, restLoad[crowdGrid.Index(math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1))]); // Nest voll: vor dem Eingang verteilen
+                else if (waits)
+                {
+                    // Nest voll: vor dem Eingang verteilen. Weg vom Loch nur bis zu ihrer eigenen Entfernung, sonst reihen sich alle am Rand auf; dazu dorthin, wo weniger warten
+                    const float far = math::length((door - float3(c)).xz());
+                    const float own = ts.waitSpace > 0 ? 24.0f + 90.0f * math::sqrt((float)(math::hash(uint2((uint)self ^ 0x0e02u, seed)) % 1000u) / 1000.0f) : 1e9f;
+                    e -= 2.0f * p.homeBias * math::clamp((own - far) / 10.0f, -1.0f, 1.0f) * math::dot(dir, toNest) + math::min(2.0f, restLoad[crowdGrid.Index(math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1))]);
+                    if (ts.waitSpace > 0) e -= 1.5f * math::min(3.0f, (float)Waiting(int3(float3(c) + dir * 9.0f)) / (float)ts.waitSpace);
+                }
                 else if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
                 else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
                 if (waits)

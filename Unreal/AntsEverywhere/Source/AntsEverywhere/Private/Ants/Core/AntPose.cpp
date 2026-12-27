@@ -2169,6 +2169,7 @@ namespace AntVis
             look.kind = pr.kind; look.state = pr.state;
             look.feet = ib.feet; look.fwd = ib.fwd; look.up = ib.up;
             look.walked = ib.walked; look.speed = ib.speed; look.dead = ib.dead;
+            look.vigor = m::saturate(w.Habitat.PreyVigor(pr) / m::max(0.05f, w.Habitat.Settings ? w.Habitat.Settings->preyWeak : 1.0f)); // geschwächt hineingelegt wehrt sie sich zuerst trotzdem heftig
             look.left = m::saturate(pr.mg / m::max(pr.full, 1e-4f));
             look.time = w.Habitat.InsectTime + 1.7f * (float)k;
             look.id = (unsigned)k + 900u;

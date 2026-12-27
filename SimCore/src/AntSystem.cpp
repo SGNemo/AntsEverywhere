@@ -52,6 +52,7 @@ namespace AntSim
         Huddle = NativeArray<int>(CrowdGrid.Count());
         ForagerRest = NativeArray<int4>(257);
         RestLoad = NativeArray<float>(CrowdGrid.Count());
+        WaitMap = NativeArray<int>(g.ColumnCount());
         TaskCount = NativeArray<int>(Task::CountWithSleep);
         ZoneDig = NativeArray<float>(Zones.Count());
         ZoneBuild = NativeArray<float>(Zones.Count());
@@ -419,7 +420,7 @@ namespace AntSim
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle; j.foragerRest = ForagerRest;
-            j.restLoad = RestLoad; j.cells = soil->Cells; j.distRest = DistRest; j.distBrood = DistBrood;
+            j.restLoad = RestLoad; j.waitMap = WaitMap; j.cells = soil->Cells; j.distRest = DistRest; j.distBrood = DistBrood;
             j.taskCount = TaskCount; j.stats = Stats;
             j.queenFed = QueenFed; j.orders = Orders;
             if (World != nullptr)
@@ -513,9 +514,11 @@ namespace AntSim
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             // Je höher das Tempo, desto mehr schafft eine Gräberin je Gang: Dann reichen weniger, sonst fehlen sie bei der Futtersuche (Wachstum, Test 9)
             j.ts.digShareMax = math::max(math::min(s->tasks.digShareFast, s->tasks.digShareMax), s->tasks.digShareMax * math::min(1.0f, math::pow(4.0f / j.digBook, 0.3f)));
+            // Durch ein Loch passt nur ein Trupp: Mehr Gräberinnen stauen sich dort, ohne dass das Nest schneller wächst (Aguilar 2018: wenige arbeiten, die übrigen halten den Weg frei)
+            if (s->tasks.digCrew > 0) j.ts.digShareMax = math::min(j.ts.digShareMax, (float)s->tasks.digCrew * (Doors().second.y >= 0 ? 2.0f : 1.0f) / math::max(1.0f, (float)ActiveAnts()));
             if (j.digBook > 1.0f && TaskCount.IsCreated())
                 j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, j.ts.digShareMax * (float)ActiveAnts()));
-            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.restLoad = RestLoad; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
+            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.restLoad = RestLoad; j.waitMap = WaitMap; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             AntDecideNoteJob nj;
             nj.decide = j; nj.soil = soil->Edit(); nj.foragerAge = p.foragerAge; nj.foodOn = (byte)(foodOn ? 1 : 0);
             nj.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
@@ -695,6 +698,7 @@ namespace AntSim
         if (Huddle.IsCreated()) Huddle.Dispose();
         if (ForagerRest.IsCreated()) ForagerRest.Dispose();
         if (RestLoad.IsCreated()) RestLoad.Dispose();
+        if (WaitMap.IsCreated()) WaitMap.Dispose();
         if (TaskCount.IsCreated()) TaskCount.Dispose();
         if (ZoneDig.IsCreated()) ZoneDig.Dispose();
         if (ZoneBuild.IsCreated()) ZoneBuild.Dispose();
