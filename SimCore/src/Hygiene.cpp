@@ -703,6 +703,8 @@ namespace AntSim
             if (orders[i].kind == OrderKind::Linger)
             {
                 if (orders[i].time > s.sickLinger * Sick[i] || !outside || me.water < w.Ants.Settings->foraging.thirst) orders[i] = AntOrder();
+                // Sie hält Abstand und wartet ruhig: kurze Wege, lange Halte, nicht auf der Straße und nicht am Eingang
+                else if (orders[i].time > 2.0f && orders[i].wait <= 0.0f && w.Foraging.Smell[a.cell.x + walk.grid.size.x * a.cell.z] < w.Ants.Settings->tasks.waitTrail && math::length((float3(a.cell) - float3(w.Ants.NestEntrance)).xz()) > 20.0f && rng.NextFloat() < 0.6f) orders[i].wait = rng.NextFloat(8.0f, 40.0f);
             }
             else if (!outside) lingered[(size_t)i] = 0;
             else if (lingered[(size_t)i] == 0 && Sick[i] > 0.05f && a.state == AntState::Forage && a.foodTrip == 1 && orders[i].kind == OrderKind::None)
@@ -710,6 +712,7 @@ namespace AntSim
                 lingered[(size_t)i] = 1;
                 orders[i] = AntOrder();
                 orders[i].kind = OrderKind::Linger; orders[i].walk = OrderWalk::Wander;
+                if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].lay = 0; // wer nicht heimgeht, legt auch keine Spur, sonst liegt der Futterduft überall
             }
             if (me.spores <= 0.0f) continue;
             // Zusätzliches Sterberisiko durch Sporen (das Grundrisiko rechnet der Jahreslauf)

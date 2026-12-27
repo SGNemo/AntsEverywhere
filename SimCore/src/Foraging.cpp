@@ -137,7 +137,8 @@ namespace AntSim
             rate *= math::lerp(math::saturate(s.noviceRate * novicePace * math::lerp(s.noviceStill, 1.0f, math::saturate(food[i].crop / 0.08f))), 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
         rate *= HeatWill(minds[i].heat);
         if (!thirsty) rate *= math::lerp(s.nightStart, 1.0f, light);
-        float go = rate * dt * st * st / (st * st + th * th), hunt = rate * math::pow(s.vainHunt, minds[i].vain) * dt * stPrey * stPrey / (stPrey * stPrey + th * th);
+        // Der Hunger der Larven wächst mit den Kolonietagen: bei stark geraffter Zeit (über Z = 100) bricht sie entsprechend öfter zur Jagd auf
+        float go = rate * dt * st * st / (st * st + th * th), hunt = rate * huntPace * math::pow(s.vainHunt, minds[i].vain) * dt * stPrey * stPrey / (stPrey * stPrey + th * th);
         float roll = a.rng.NextFloat();
         if (roll >= math::max(go, hunt)) return false;
         // Nur der Bedarf der Larven zieht sie hinaus: dann sucht sie Beute. Wer Eiweiß liegen lässt (Portha 2004), bleibt im Nest, statt Zucker zu holen
@@ -1188,7 +1189,7 @@ namespace AntSim
         v.weather = math::sqrt(v.weather);
         v.aphids = w.Habitat.Aphids; v.prey = w.Habitat.PreyItems;
         v.exitTrail = ExitTrail;
-        v.novicePace = math::pow(math::max(1.0f, w.Clock.dayStep / SimWorld::TickSeconds * 864.0f), 1.5f); v.broodDry = BroodDry;
+        v.huntPace = math::max(1.0f, (float)(w.Clock.dayStep / SimWorld::TickSeconds * 864.0)); v.novicePace = math::pow(math::max(1.0f, w.Clock.dayStep / SimWorld::TickSeconds * 864.0f), 1.5f); v.broodDry = BroodDry;
         v.openAge = w.Year.On && w.Year.ForagersMissing(w) ? w.Ants.p.foragerAge : 0.0f;
         if (w.Motion.Food.Settings != nullptr) { v.cropMax = w.Motion.Food.Settings->cropMax; v.preyLoad = w.Motion.Food.Settings->preyLoad; }
         v.protein = w.Motion.Food.Protein;
