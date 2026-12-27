@@ -374,7 +374,7 @@ namespace Deko
 				for (const Inst& i : o.inst)
 				{
 					// deckender Halbmesser bei Größe 1: Laub und Moos ganz, Gras nur am Fuß
-					const float r = i.mesh >= StreuA && i.mesh <= StreuH ? 2.2f : i.mesh >= FalllaubA && i.mesh <= FalllaubP ? 0.9f : i.mesh >= MoosA && i.mesh <= MoosA + 3 ? 0.55f : i.mesh >= GrasA && i.mesh <= GrasH ? 0.16f : 0.0f;
+					const float r = i.mesh >= StreuA && i.mesh <= StreuH ? 1.9f : i.mesh >= FalllaubA && i.mesh <= FalllaubP ? 0.9f : i.mesh >= MoosA && i.mesh <= MoosA + 3 ? 0.32f : i.mesh >= GrasA && i.mesh <= GrasH ? 0.16f : 0.0f;
 					if (r > 0.0f) Decke(float2(i.pos.x, i.pos.z), r * i.scale);
 				}
 				for (const Platz& b : belegt) Decke(b.p, 0.5f * b.r);      // Felsen sind nicht rund: Dicht an ihrem Fuß blieb ein kahler Ring
