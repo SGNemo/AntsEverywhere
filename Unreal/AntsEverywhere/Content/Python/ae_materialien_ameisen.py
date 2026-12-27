@@ -123,7 +123,7 @@ float nah = saturate(1.5 - px / lerp(0.00034 + 0.00010 * leib, 0.0007, auge)) * 
 float bueschel = 0.5 + 0.28 * sin(p1 * 1.9 + 1.3 * sin(p2 * 0.8)) + 0.22 * sin(p3 * 1.6 + 2.0 * gross);
 float dicht = saturate(0.30 + 0.75 * bueschel) * lerp(lerp(0.70, 1.0, saturate(gross * 1.5 - 0.25)), 1.25, leib) * (1.0 - 0.5 * VR * (1.0 - bein));
 float3 fl = cross(ddx(q), ddy(q)); fl = fl * fl;
-float quer = step((fl.y + fl.z) * lerp(1.0, 5.0, scan), fl.x) * (1.0 - bein), hoch = step(fl.y, fl.z);
+float quer = lerp(step(fl.y + fl.z, fl.x), step(0.046, LP.x) * step(LP.z, 0.0135), scan) * (1.0 - bein), hoch = step(fl.y, fl.z);
 float3 achse = lerp(float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0), quer);
 float3 seite = lerp(lerp(float3(0.0, 0.0, 1.0), float3(0.0, 1.0, 0.0), hoch), float3(0.0, 1.0, 0.0), quer);
 float lang = dot(q, achse), breit = dot(q, seite);
@@ -187,15 +187,15 @@ limb = lerp(limb, float3(0.036, 0.0180, 0.0080), smoothstep(0.12, 1.0, hell) * 0
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
 float3 zange = lerp(float3(0.0056, 0.0034, 0.0024), float3(0.0135, 0.0062, 0.0037), smoothstep(0.05, 0.55, LP.x)); // nach PC-Runde 23: im hellen Spiellicht stand sonst eine rote Lippe unter dem Kopf
-zange = lerp(zange, float3(0.0062, 0.0032, 0.0021), max(smoothstep(0.62, 0.95, LP.x), 0.70 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.62, 1.00, gross) * (1.0 + 0.4 * Fr);
+zange = lerp(zange, float3(0.0030, 0.0018, 0.0014), max(0.8 * smoothstep(0.55, 0.85, LP.x), 0.95 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.62, 1.00, gross) * (1.0 + 0.4 * Fr);
 // feine Längsriefen und Flecken: ohne sie wirken die Kiefer im Spiel wie glattes Plastik
 float riefe = sin(LP.y * 150.0 + LP.x * 22.0 + 2.4 * sin(LP.x * 9.0 + LP.y * 13.0) + gross * 5.0);
-zange *= 1.0 + 0.12 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0.5);
+zange *= 1.0 + 0.04 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0.5);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein) * lerp(float3(0.82, 0.80, 0.78), float3(1.22, 1.16, 1.08), frac(D2 * 5.13 + 0.37)); // jedes Tier etwas heller oder dunkler
 c *= 1.0 - 0.40 * fuge;
 c *= 1.0 - 0.75 * grube;                                                  // in der Fühlergrube ist es dunkel
-c = lerp(c, float3(0.030, 0.0185, 0.0105), lerp(VR * VR * VR * 0.12, smoothstep(0.72, 1.0, VR + 0.16 * (bueschel - 0.5)) * 0.42, leib) * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.030, 0.0185, 0.0105), lerp(VR * VR * VR * 0.12, smoothstep(0.72, 1.0, VR + 0.30 * (bueschel - 0.5)) * 0.26, leib) * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c = lerp(c, lerp(float3(0.020, 0.0115, 0.0065), float3(0.080, 0.047, 0.022), kRand), smoothstep(lerp(0.75, 0.40, kRand), 0.95, VR) * lerp(0.30, 0.85, kRand) * fem * (1.0 - bein));
 c *= lerp(0.85 + 0.3 * D2, 1.0, fem);                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), bein);
@@ -214,7 +214,7 @@ float frei = (1.0 - auge) * (1.0 - haar);
 float fell = sin(breit * 1500.0 + 2.5 * sin(lang * 210.0 + gross * 9.0) + lang * 130.0) * sin(lang * 330.0 + 1.9 * sin(breit * 420.0) + D2 * 20.0);
 fell *= saturate(1.7 - px / 0.0012) * (1.0 - bein);
 float flaum = lerp(0.30 * dicht * (1.0 + 0.95 * fell), strich, nah) * frei * (1.0 - 0.45 * kiefer);
-c = lerp(c, max(c * 1.3, lerp(float3(0.0135, 0.0112, 0.0092) + lerp(float3(0.0330, 0.0235, 0.0145), float3(0.0720, 0.0540, 0.0350), nah) * leib + lerp(float3(0.0120, 0.0080, 0.0042), float3(0.0500, 0.0360, 0.0230), nah) * brust + lerp(float3(0.0080, 0.0055, 0.0032), float3(0.0400, 0.0290, 0.0180), nah) * kopf, lerp(float3(0.034, 0.0230, 0.0140), float3(0.016, 0.0090, 0.0060), kiefer), bein)), flaum * lerp(lerp(0.62, 0.44, nah), 0.80, Fr) * (1.0 - 0.40 * bein) * (1.0 - 0.5 * D0));
+c = lerp(c, max(c * 1.3, lerp(lerp(0.62, 1.0, nah) * float3(0.0135, 0.0112, 0.0092) + lerp(float3(0.0175, 0.0125, 0.0077), float3(0.0720, 0.0540, 0.0350), nah) * leib + lerp(float3(0.0070, 0.0047, 0.0025), float3(0.0500, 0.0360, 0.0230), nah) * brust + lerp(float3(0.0045, 0.0031, 0.0018), float3(0.0400, 0.0290, 0.0180), nah) * kopf, lerp(float3(0.034, 0.0230, 0.0140), float3(0.016, 0.0090, 0.0060), kiefer), bein)), flaum * lerp(lerp(0.62, 0.44, nah), 0.80, Fr) * (1.0 - 0.40 * bein) * (1.0 - 0.5 * D0));
 // dichter kurzer Flaum an Beinen und Fühlern: im Umriss ein weicher heller Saum statt einer harten Lackkante
 float saum = bein * (1.0 - kiefer) * frei * smoothstep(0.10, 0.75, Fr) * (1.0 - 0.6 * D0);
 c += float3(0.044, 0.025, 0.011) * saum;
@@ -237,7 +237,7 @@ Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Beh
 // Härchen, Staub, Naht und abgeriebene Stelle unterbricht ihn; die Unebenheit (Nor) zerteilt die Lichter weiter
 // darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
 Spec = lerp(lerp(0.035, 0.10, bein), 0.50, saturate(flaum * lerp(0.22 - 0.08 * leib - 0.10 * brust, 0.40, bein) + staub + 0.35 * haar + male * 0.4 + 0.08 * bein + 0.5 * D0));
-float blank = 0.48 - 0.16 * brust * (1.0 - fem) - 0.22 * kopf - 0.20 * leib, rauh = 0.19 + 0.05 * brust * (1.0 - fem) + 0.10 * kopf + 0.10 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
+float blank = 0.48 - 0.16 * brust * (1.0 - fem) - 0.24 * kopf - 0.25 * leib, rauh = 0.18 + 0.05 * brust * (1.0 - fem) + 0.06 * kopf + 0.07 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
 blank = lerp(blank, 0.32 - 0.25 * kiefer - 0.25 * geissel, bein); rauh = lerp(rauh, 0.28 + 0.08 * kiefer + 0.15 * geissel, bein);
 Spec *= 1.0 - 0.65 * kiefer; // sonst spiegeln die Kiefer den Himmel grau
 Coat = blank * lerp(1.0, 0.55 + 0.35 * leib + 0.30 * brust, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
@@ -276,10 +276,10 @@ float face = abs(dot(normalize(WP), NW)); // 1 = von vorn, 0 = Rand (WP ist von 
 float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP * float3(1.0, 1.25, 1.25) - float3(0.05 * D2, 0.0, 0.0)) * 0.9);
 float3 egg = lerp(float3(0.17, 0.155, 0.110), float3(0.38, 0.35, 0.26), saturate(dotter * 1.15));
 // Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
-float3 larva = lerp(float3(0.150, 0.125, 0.082), float3(0.255, 0.222, 0.152), smoothstep(0.08, 0.75, face));
-larva = lerp(larva, float3(0.070, 0.050, 0.033), VR * (0.62 + 0.25 * D0) * smoothstep(0.45, 0.97, face)); // Darm schimmert durch, gefüttert dunkler
-larva = lerp(larva, float3(0.300, 0.225, 0.130), VA);                                     // Kopfkapsel
-float3 cocoon = lerp(float3(0.245, 0.172, 0.090), float3(0.315, 0.240, 0.142), D2);
+float3 larva = lerp(float3(0.105, 0.085, 0.055), float3(0.200, 0.170, 0.115), smoothstep(0.08, 0.75, face));
+larva = lerp(larva, float3(0.040, 0.028, 0.019), VR * (0.72 + 0.23 * D0) * smoothstep(0.25, 0.85, face)); // Darm schimmert durch, gefüttert dunkler
+larva = lerp(larva, float3(0.215, 0.150, 0.080), VA);                                     // Kopfkapsel
+float3 cocoon = lerp(float3(0.150, 0.098, 0.050), float3(0.215, 0.156, 0.088), D2) * lerp(0.72, 1.0, smoothstep(0.05, 0.6, face));
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
 cocoon = lerp(cocoon, cocoon * lerp(float3(0.90, 0.87, 0.80), float3(0.50, 0.44, 0.38), smoothstep(0.55, 0.95, D1)), smoothstep(0.45, 0.95, face) * smoothstep(0.46, 0.30, abs(LP.x)));
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
@@ -347,7 +347,7 @@ else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.84, 0.82, 0.75), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
-    col = lerp(col, float3(0.310, 0.275, 0.198), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.95 * VR));
+    col = lerp(col, float3(0.245, 0.212, 0.148), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.95 * VR));
 }
 else if (D3 > 5.5 && D3 < 6.5)
 {
@@ -367,8 +367,8 @@ else if (D3 < 3.5)
         float ab = abs(frac(p) - 0.5);
         faden = max(faden, (1.0 - smoothstep(0.02, 0.085 + breit, ab)) * smoothstep(0.9, 0.25, breit) * frac(sin(floor(p) * 12.99 + float(s) * 7.0) * 437.58));
     }
-    col *= (0.93 + 0.14 * grainy) * (1.0 - VR * 0.5);
-    col = lerp(col, col * 1.16 + 0.018, faden * (1.0 - VR));
+    col *= (0.88 + 0.24 * grainy) * (1.0 - VR * 0.5);     // Seide ist fleckig wie Pergament, nicht glatt wie eine Bohne
+    col = lerp(col, col * 1.22 + 0.010, faden * (1.0 - VR));
 }
 if (D3 > 3.5 && D3 < 5.5)
 {
@@ -390,7 +390,7 @@ Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 
 // Sub kommt zur Grundfarbe dazu: Mit doppelt so viel war die Brut im Nest cremeweiß überstrahlt (PC-Runden 24 bis 26)
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.45, 0.78, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.140, 0.085, 0.043) * (1.0 - 0.7 * VR * smoothstep(0.45, 0.97, face)) : float3(0.150, 0.092, 0.045)));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.090, 0.052, 0.026) * (1.0 - 0.8 * VR * smoothstep(0.25, 0.85, face)) : float3(0.085, 0.048, 0.022)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -505,6 +505,17 @@ def _fern_beine(h, m):
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
+def _im_nest(h, m):
+    """Unter der Erde gibt es keinen Himmel, der sich spiegeln könnte: dort lagen große hellgraue, scharf begrenzte Flecken auf den
+    Rücken und weiße Säume an den Beinen (PC-Lauf 4, 110). ImNest = 1, sobald die Kamera im Nest ist (UAntCreaturesComponent)."""
+    ao = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -350, 1300)
+    ao.set_editor_property("const_a", 1.0)
+    ao.set_editor_property("const_b", 0.35)
+    if not MEL.connect_material_expressions(h["scalar_param"](m, "ImNest", 0.0, -800, 1300), "", ao, "Alpha"):
+        h["warn"]("Ameisen-Material: ImNest nicht verbunden")
+    MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+
 def cuticle_material(h, name="M_AmeisePanzer"):
     fern = name != "M_AmeisePanzer"
     m = h["new_material"](name)
@@ -536,6 +547,7 @@ def cuticle_material(h, name="M_AmeisePanzer"):
         if ziel is None or not MEL.connect_material_property(cu, name, ziel):
             h["warn"]("Ameisen-Material: %s (Clear Coat) nicht verbunden" % name)
     MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    _im_nest(h, m)
     if fern:
         _fern_beine(h, m)
     return h["finish"](m)
@@ -565,6 +577,7 @@ def brood_material(h):
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(h["const1"](m, 0.35, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    _im_nest(h, m)
     return h["finish"](m)
 
 

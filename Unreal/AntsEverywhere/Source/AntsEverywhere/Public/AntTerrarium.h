@@ -187,6 +187,8 @@ public:
 	bool TakePhoto(int32 Kind, float Cm, bool bSame);
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
+	bool bQueenWhole = false; // Königin gerade aus Abstand, ganz im Bild
+	float RideDark = 0.f, RideWait = 0.f; // schwarz (0 bis 1), solange sich beim Aufsitzen die Grube schließt
 	float RideLift = 0.f; // cm über dem Platz auf der Ameise, solange sie durch Moos läuft
 	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
 	FVector FlyMove(const FVector& From, const FVector& Move) const;

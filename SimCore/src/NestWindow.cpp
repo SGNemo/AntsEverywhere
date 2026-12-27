@@ -167,7 +167,8 @@ namespace AntSim
                 }
             for (int u = 0; u < U; u++)
                 if (stop[(size_t)u] < T)
-                    for (int y = 0; y < Y; y++) limit[(size_t)u + (size_t)y * U] = std::max(0.0f, stop[(size_t)u] + 2.5f * std::max(0.0f, ground[(size_t)u] - 8.0f - y));
+                    for (int y = 0; y < Y; y++) limit[(size_t)u + (size_t)y * U] = std::max(0.0f, stop[(size_t)u] + (1.5f + 1.6f * Soft(u / 7.0f + 130.0f, y / 7.0f + 6.0f))
+                        * std::max(0.0f, ground[(size_t)u] - 5.0f - 9.0f * Soft(u / 6.0f + 77.0f, y / 9.0f + 140.0f) - y)); // Unterkante wellig statt gerade
         }
 
         struct Choice { Room room; float weight = 0.0f, front = 0.0f; size_t id = 0; };
@@ -350,10 +351,15 @@ namespace AntSim
             float e = depth[i];
             if (!nest[i])
             {
+                // Zwischen zwei Kammern, neben und unter einem Boden springt die Tiefe entlang gerader Linien. Weiter weg von den Kammern
+                // wird darum stärker geglättet und die Stelle verschoben: Aus dem geraden Absatz wird ein unregelmäßiger Hang
+                const float far = math::clamp((close[i] - 3.0f) / 7.0f, 0.0f, 1.0f);
+                const int spread = 2 + (int)(3.0f * far + 0.5f);
+                const int cu = u + (int)std::lround(5.0f * far * (Soft(u / 9.0f + 210.0f, y / 9.0f + 9.0f) - 0.5f)), cy = y + (int)std::lround(5.0f * far * (Soft(u / 9.0f + 33.0f, y / 9.0f + 270.0f) - 0.5f));
                 float sum = 0.0f; int k = 0;
-                for (int b = std::max(0, y - 2); b <= std::min(Y - 1, y + 2); b++)
-                for (int a = std::max(0, u - 2); a <= std::min(U - 1, u + 2); a++) { sum += depth[(size_t)a + (size_t)b * U]; k++; }
-                e = sum / k;
+                for (int b = std::max(0, cy - spread); b <= std::min(Y - 1, cy + spread); b++)
+                for (int a = std::max(0, cu - spread); a <= std::min(U - 1, cu + spread); a++) { sum += depth[(size_t)a + (size_t)b * U]; k++; }
+                e = k > 0 ? std::min(sum / k, std::min(limit[i] + 1.5f, ground[i])) : depth[i];
                 if (e >= 0.5f)
                 {
                     // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.

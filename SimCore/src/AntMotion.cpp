@@ -731,13 +731,15 @@ namespace AntSim
         float3 fwdG = math::normalizesafe(b.thorax - b.gaster, math::normalizesafe(b.head - b.thorax, float3(0, 0, 1)));
         float fill = math::saturate(b.fill);
         float sw = 1.0f + 0.3f * fill, sl = 1.0f + 0.12f * fill;
-        out[0].a = b.head; out[0].b = b.head; out[0].r = (queen ? 0.044f : 0.041f) * s;
+        const float3 fwdH = math::normalizesafe(b.head - b.thorax, fwdG);
+        const float hh = HeadHalf * s;
+        out[0].a = b.head + fwdH * hh; out[0].b = b.head - fwdH * hh; out[0].r = 0.044f * s;
         float tr = (queen ? 0.048f : 0.033f) * s, th = (queen ? 0.040f : 0.032f) * s;
         out[1].a = b.thorax + fwdG * th; out[1].b = b.thorax - fwdG * th; out[1].r = tr;
-        float gr = (queen ? 0.065f : 0.052f) * s * sw;
-        float gh = math::max(0.0f, (queen ? 0.123f : 0.086f) * s * sl - gr);
-        float3 gc = queen ? b.thorax - fwdG * (0.262f * s + 0.168f * 1.45f * s * (sl - 1.0f) * 0.5f)
-                          : b.gaster - fwdG * (0.168f * s * (sl - 1.0f) * 0.5f);
+        // Der gezeichnete Hinterleib sitzt dichter an der Brust als der Körperpunkt b.gaster; der der Königin dehnt sich nicht mit dem Kropf
+        float gr = queen ? 0.066f * s : 0.054f * s * sw;
+        float gh = math::max(0.0f, queen ? 0.103f * s - gr : 0.079f * s * sl - gr);
+        float3 gc = b.thorax - fwdG * (GasterAt(queen) * s + (queen ? 0.0f : 0.168f * s * (sl - 1.0f) * 0.5f));
         out[2].a = gc + fwdG * gh; out[2].b = gc - fwdG * gh; out[2].r = gr;
     }
 
@@ -1000,7 +1002,7 @@ namespace AntSim
         b.thorax += soil.SoilPush(P[1], n);
         BodyParts::Of(b, queen, P);
         b.head += soil.SoilPush(P[0], n);
-        b.gaster += soil.SoilPush(P[2], n) * (queen ? AntShape::ThoraxToGaster / 0.262f : 1.0f);
+        b.gaster += soil.SoilPush(P[2], n) * (AntShape::ThoraxToGaster / BodyParts::GasterAt(queen));
         BodyCollideJob::StayDry(b, field.sdf);
     }
 
@@ -1020,7 +1022,7 @@ namespace AntSim
             b.thorax += SoilPush(P0[1], n0);
             BodyParts::Of(b, q, P0);
             b.head += SoilPush(P0[0], n0);
-            float lever = q ? AntShape::ThoraxToGaster / 0.262f : 1.0f;
+            float lever = AntShape::ThoraxToGaster / BodyParts::GasterAt(q);
             b.gaster += SoilPush(P0[2], n0) * lever;
             StayDry(b, field.sdf);
             for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
@@ -1039,8 +1041,8 @@ namespace AntSim
         bool queen = a.state == AntState::Queen;
         float s = b.scale > 0.0f ? b.scale : 1.0f;
         float dHT = AntShape::HeadToThorax * s, dTG = AntShape::ThoraxToGaster * s;
-        // Königin: der gezeichnete Hinterleib sitzt weiter hinten als der Körperpunkt (Hebel)
-        float gLever = queen ? dTG / (0.262f * s) : 1.0f;
+        // Der gezeichnete Hinterleib sitzt nicht genau am Körperpunkt (Hebel)
+        float gLever = AntShape::ThoraxToGaster / BodyParts::GasterAt(queen);
         int nAnts = src.Length();
         int myPartner = food.Length() > i ? food[i].partner : -1;
         bool touching = food.Length() > i && b.act != FoodRole::None && b.act != FoodRole::FeedLarva && b.act != FoodRole::Drink;
@@ -1066,11 +1068,11 @@ namespace AntSim
                 if (j == i) return;
                 if (k == 0 && pk == 0)
                 {
-                    float dh = math::distance(P[0].a, qa);
+                    float dh = math::distance(P[0].Mid(), (qa + qb) * 0.5f);
                     if (dh < bestHead) { bestHead = dh; bestJ = j; }
                 }
                 // Füttern/Putzen: Kopf an Kopf bzw. Kopf an Körper ist gewollt, aber nur auf der Oberfläche
-                if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) allow = 0.012f * s;
+                if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) allow = (0.012f + ((k == 0) + (pk == 0)) * BodyParts::HeadHalf) * s;
                 w = soft;
             }
             float3 pa, pb;

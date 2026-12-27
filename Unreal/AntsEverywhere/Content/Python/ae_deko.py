@@ -167,7 +167,7 @@ col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.064, 0.050, 0.038) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
 col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
 float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
-col *= lerp(1.0, 0.30, nass) * lerp(1.0, 0.75 + 0.25 * col / max(max(col.r, col.g), max(col.b, 1e-3)), nass);
+col *= lerp(1.0, 0.21, nass) * lerp(1.0, 0.75 + 0.25 * col / max(max(col.r, col.g), max(col.b, 1e-3)), nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.13 + 0.10 * fine.g / 0.35, nass);
 NormalWS = normalize(lerp(NormalWS, n, 0.72 * nass)); // der Wasserfilm füllt die Poren: zusammenhängender Glanz statt Krümel
 AO = mask.r;
@@ -286,7 +286,7 @@ for (int ph = 0; ph < 2; ph++)
 float kamm = smoothstep(1.1, 2.6, length(g)) * saturate(1.6 * zug); // steile Wellen im schnellen Stück brechen
 g *= 0.060 + 0.105 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall: Wo ein Rinnsal eintaucht (Orte aus felsfall.py, "Aufprall"), laufen feine Wellen nach außen und überlagern sich
-float fern = 9.0, ringe = 0.0;
+float fern = 9.0, ringe = 0.0, blink = 0.0;
 for (int ri = 0; ri < 4; ri++)
 {
 	float2 herd = Fall.xy + (ri == 0 ? float2(0.15, -0.74) : ri == 1 ? float2(0.13, -0.40) : ri == 2 ? float2(0.02, 0.34) : float2(0.03, 0.70));
@@ -297,6 +297,7 @@ for (int ri = 0; ri < 4; ri++)
 	float kraft = ri == 0 || ri == 3 ? 1.0 : 0.25, w1 = dick2 * 21.0 - Zeit * 12.0 + 2.1 * float(ri), w2 = dick2 * 12.0 - Zeit * 8.0 + 4.0 * float(ri);
 	g += weg2 / l2 * kraft * (cos(w1) * 0.24 * exp(-l2 / 0.80) + cos(w2) * 0.15 * exp(-l2 / 1.8));
 	// Jeder Wellenkamm sammelt das Licht auf dem Grund, jedes Tal nimmt es weg: So bleiben die Ringe auch ohne Spiegelung zu sehen
+	blink += kraft * pow(saturate(0.5 + 0.5 * sin(w1 + 0.6)), 7.0) * exp(-l2 / 0.75) * smoothstep(0.10, 0.25, l2) * saturate(0.35 + 0.65 * dot(weg2 / l2, normalize(float2(0.45, -0.9))));
 	ringe += kraft * (sin(w1) * exp(-l2 / 0.80) + 0.8 * sin(w2) * exp(-l2 / 1.8));
 }
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
@@ -359,8 +360,9 @@ grund = lerp(grund, float3(0.050, 0.052, 0.024) * foto, 0.30 * saturate(1.0 - v 
 // Lichtnetz: dieselben Wellen bündeln das Lampenlicht
 float2 c1 = q0 * 9.0 + 1.1 * sin(q0.yx * 6.0 + Zeit * float2(1.1, 0.8)), c2 = q0.yx * 12.0 + 1.2 * sin(q0.xy * 7.0 - Zeit * float2(0.7, 1.3));
 float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x) * cos(c2.y)), 6.0);
-grund *= 0.74 + 0.85 * netz * saturate(tiefe / 0.08);
-grund *= 1.0 + 0.55 * clamp(ringe, -1.0, 1.4) * smoothstep(0.02, 0.16, Tief.x);
+// Nah am Fall zerstreuen die Ringe das Lichtnetz
+grund *= 0.74 + 0.85 * netz * saturate(tiefe / 0.08) * smoothstep(0.15, 1.1, fern);
+grund *= 1.0 + 0.72 * clamp(ringe, -1.0, 1.4) * smoothstep(0.02, 0.16, Tief.x);
 float weg = hit + tiefe;
 // Tiefe: Rot geht zuerst verloren, das Wasser selbst ist leicht olivbraun. In der Mitte des Tümpels verschwindet der Grund.
 float3 durch = exp(-Schluck * weg);
@@ -368,7 +370,7 @@ float3 bild = (0.80 * grund * durch + float3(0.013, 0.015, 0.009) * (1.0 - durch
 Rough = 0.025;
 // Bei ganz flachem Blick spiegelt Wasser fast alles. Im Spiel ist das nur der grelle Himmel, davor fehlen Halme und Stämme im Spiegelbild:
 // Der Bach lag weiß wie Papier in der Startansicht (Runde 26). Darum spiegelt er dort nur gut ein Drittel
-Glanz = lerp(0.25, 0.09, smoothstep(0.45, 0.12, saturate(V.z)));
+Glanz = lerp(0.21, 0.09, smoothstep(0.45, 0.12, saturate(V.z)));
 // Uferlinie: Der Wasserfilm wird zu nasser Erde, matt schimmernd und dunkel, ohne die Kante der Fläche im Glanz zu zeigen
 float land = smoothstep(-0.045, 0.02, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(P.x * 17.0 + 3.0 * sin(P.y * 13.0)));
 NormalWS = normalize(lerp(n, float3(0.25 * (foto - 1.0), 0.25 * (sand - 1.0), 1.0), 0.9 * land));
@@ -407,10 +409,11 @@ if (viel > 0.004)
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
 	float schaum = smoothstep(0.60, 1.45, 0.95 * exp(-fern * fern / 0.030) + 0.65 * (sg - 1.0));
-	bild = lerp(bild, float3(0.38, 0.405, 0.405) * (0.65 + 0.35 * sg), 0.62 * schaum);
-	Rough = lerp(Rough, 0.30, schaum);
+	bild = lerp(bild, float3(0.38, 0.405, 0.405) * (0.65 + 0.35 * sg), 0.30 * schaum);
+	Rough = lerp(Rough, 0.30, 0.5 * schaum);
 }
 // kleine Schnellen: wo das Wasser flach und schnell läuft, stehen feine helle Kämme
+bild += float3(0.115, 0.125, 0.13) * min(blink, 1.0) * smoothstep(0.03, 0.12, Tief.x); // Kämme der Ringe fangen Himmelslicht
 float schnelle = 0.18 * kamm * smoothstep(0.75, 1.45, Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.25 - Fluss * (frac(Zeit * 0.5) * 0.5), mip + 1.0).g / 0.35) * smoothstep(0.03, 0.10, Tief.x);
 bild = lerp(bild, float3(0.30, 0.32, 0.32), schnelle);
 return bild;
@@ -467,8 +470,8 @@ for (int qi = 0; qi < 2; qi++)
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
 float duenn = smoothstep(0.004, 0.05, Dicke);
 // Der dünne Film am Fels folgt dessen Korn: Er spiegelt nur schwach und breit. Spiegelglatt lag er wie Klarsichtfolie auf dem Stein
-Rau = lerp(0.34, 0.09, max(smoothstep(0.03, 0.12, Dicke), tropfen));
-Glanz = lerp(0.07, 0.255, max(smoothstep(0.03, 0.12, Dicke), tropfen));
+Rau = lerp(0.34, 0.09, max(smoothstep(0.025, 0.09, Dicke), tropfen));
+Glanz = lerp(0.04, 0.255, max(smoothstep(0.025, 0.09, Dicke), tropfen));
 n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.7, duenn) * lerp(1.0, 0.25, smoothstep(0.15, 0.6, N.z)));
 // Luft im Wasser: feine, mitgezogene Schlieren, dazwischen einzelne kleine Blasen
 float luft = (1.0 - tropfen) * smoothstep(0.25, 0.95, Luft + 0.8 * (m - 0.5));
@@ -479,8 +482,8 @@ n = normalize(n + luft * (0.35 * (quer * bl.x + ab * bl.y) + quer * (0.8 * (zieh
 n = normalize(n + V * max(0.0, 0.15 - dot(n, V))); // am Umriss kippt die Normale nie nach hinten, sonst flimmert die Kante
 NormalWS = n;
 // schnelle Wasserfäden fangen auf ihren Kämmen Himmelslicht: feine helle Längsstreifen
-weiss = max(weiss, (1.0 - tropfen) * 0.50 * smoothstep(0.52, 0.76, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
-	smoothstep(0.42, 0.62, 0.5 * w.R(float2(P.x * 21.0, p.y * 0.8 + 11.0)) + 0.5 * w.R(float2(P.y * 21.0, p.y * 0.8 + 5.0))) * smoothstep(0.03, 0.12, Dicke) * (1.0 - smoothstep(0.4, 0.8, N.z)));
+weiss = max(0.65 * weiss, (1.0 - tropfen) * 0.36 * smoothstep(0.57, 0.78, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
+	smoothstep(0.42, 0.62, 0.5 * w.R(float2(P.x * 21.0, p.y * 0.8 + 11.0)) + 0.5 * w.R(float2(P.y * 21.0, p.y * 0.8 + 5.0))) * smoothstep(0.02, 0.08, Dicke) * (1.0 - smoothstep(0.4, 0.8, N.z)));
 float nv = saturate(dot(n, V));
 // Lichtbrechung: Wohin ginge der Strahl ohne Wasser, wohin geht er mit? Der Unterschied verschiebt das Bild dahinter.
 float3 T = refract(-V, n, 1.0 / 1.33);
@@ -496,9 +499,10 @@ Versatz *= min(1.0, lerp(0.13, 0.42, frei) / max(length(Versatz), 1e-4)) * smoot
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);
 Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
-Deckung = smoothstep(0.0, 0.8, Rand);
+// Ein dünner Film auf nassem Stein ist fast unsichtbar. Erst wo sich das Wasser sammelt, sieht man es: So hat die Schicht keinen Umriss wie Folie
+Deckung = smoothstep(0.0, 0.8, Rand) * max(smoothstep(0.014, 0.060, Dicke), tropfen);
 // Im Spiel brennt ein Weiß von 0,6 im Sonnenlicht völlig aus (PC-Runde 24), darum deutlich dunkler als in der Vorschau nötig
-return float3(0.38, 0.41, 0.415) * weiss;
+return float3(0.30, 0.325, 0.33) * weiss;
 """
 SCHIRM_HLSL = r"""
 float3 v = mul(float4(Versatz, 0.0), ResolvedView.TranslatedWorldToView).xyz;
@@ -512,7 +516,10 @@ if (Uv.y < 2.0)
 {
 	float stark = smoothstep(0.35, 0.80, Farbe.b) * smoothstep(0.5, 1.0, Farbe.r) * (1.0 - smoothstep(0.3, 0.7, abs(N.z)));
 	float welle = sin(Uv.y * 24.0 + Zeit * 50.0 + 3.0 * sin(Uv.x * 5.0) + 1.5 * sin(Uv.y * 9.0 + Zeit * 13.0)) + 0.5 * sin(Uv.y * 53.0 + Zeit * 83.0 + 9.0 * Uv.x);
-	return float3(N.x, N.y, 0.0) * 0.012 * stark * welle;
+	// dazu pendelt der ganze Strahl leicht, oben fest, unten mehr
+	float pendel = smoothstep(0.35, 0.80, Farbe.b) * (1.0 - smoothstep(0.3, 0.7, abs(N.z)));
+	float3 weht = float3(0.4 * sin(Zeit * 7.0 + 4.0 * Uv.x), sin(Zeit * 9.0 + 5.0 * Uv.x + 1.3 * sin(Zeit * 2.3)), 0.0) * 0.012 * pendel;
+	return float3(N.x, N.y, 0.0) * 0.017 * stark * welle + weht;
 }
 float nr = floor(Farbe.r * 63.0 + 0.5), h1 = frac(sin(nr * 12.99) * 43758.5), lauf = Zeit * (1.1 + 0.9 * h1) + 7.0 * h1;
 float t = frac(lauf) * 1.7, runde = fmod(floor(lauf), 89.0);
@@ -1264,10 +1271,11 @@ def fall_material(h):
     for k, an in zip("rgba", (True, True, False, False)):
         nur2.set_editor_property(k, an)
     MEL.connect_material_expressions(schirm, "", nur2, "")
-    # Trifft der gebrochene Strahl im Bild einen Halm VOR dem Wasser, gilt das Bild ohne Brechung. Sonst stehen Fetzen des Halms im Wasser
+    # Trifft der gebrochene Strahl im Bild einen Halm VOR dem Wasser, gilt das Bild ohne Brechung. Sonst stehen Fetzen des Halms im Wasser.
+    # Weich übergeblendet: Mit einer harten Grenze sprang das Bild an jeder Felskante, das Wasser zerfiel in Stufen und Kästen (Lauf 4)
     tief = h["expr"](m, unreal.MaterialExpressionSceneDepth, 0, 560)
     MEL.connect_material_expressions(nur2, "", tief, "")
-    ort = _custom(h, m, "return float3(Tief < Weit - 0.05 ? GetViewportUV(Parameters) : Ziel, 0.0);", "Nichts von davor", [("Ziel", nur2, ""), ("Tief", tief, ""), ("Weit", weit, "")], [], 120, 500)
+    ort = _custom(h, m, "return float3(lerp(GetViewportUV(Parameters), Ziel, smoothstep(-0.04, 0.10, Tief - Weit)), 0.0);", "Nichts von davor", [("Ziel", nur2, ""), ("Tief", tief, ""), ("Weit", weit, "")], [], 120, 500)
     ort2 = h["expr"](m, unreal.MaterialExpressionComponentMask, 260, 500)
     for k, an in zip("rgba", (True, True, False, False)):
         ort2.set_editor_property(k, an)
