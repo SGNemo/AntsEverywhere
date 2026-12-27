@@ -27,6 +27,17 @@ namespace Deko
 	/// Scan wie bei der Erdwand und in M_Sand (Grube): Steine und Klumpen laufen vom Rand in die Grube weiter.
 	void WandRelief(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, std::vector<float>& out);
 
+	/// Farbe der Aufnahme in der Grube an Spalte u, Höhe y (Zellen) als Inst::tint für Krümel: Sie sehen aus wie die Erde, auf der sie
+	/// liegen. hell = Helligkeit dazu. Ort wie bei WandRelief.
+	struct WandFarbe
+	{
+		WandFarbe(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite);
+		float operator()(float u, float y, float hell) const;
+		int seite;
+		float cell;
+		std::vector<float> kante;
+	};
+
 	/// Oberkante der Erde (cm, Sim-Höhe) an acht Stellen längs der Wand, für M_Sand (KanteA, KanteB). seite wie bei WandRelief.
 	void WandKante(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, float out[8]);
 

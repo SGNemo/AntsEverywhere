@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 137  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 139  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -579,6 +579,9 @@ float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet * (1.0 -
 NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
 AO = occlusion;
+// Poröse Erde spiegelt auch im streifenden Blick nicht: Mit festen 0,25 lag auf den Stufen am Loch ein glatter grauer Schleier
+// aus Himmelslicht (PC-Lauf 5, B0_oben). Unter 0,25 nimmt Unreal den Randglanz mit zurück. Nasse Erde und Quarz glänzen weiter.
+Glanz = lerp(0.06, 0.25, saturate(smoothstep(0.55, 0.9, wet) + quarz));
 #undef BTS
 #undef BTG
 return albedo;
@@ -639,7 +642,7 @@ def sand_material(tex):
     cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben", "Rand", "RandAn", "WandA", "WandN", "Blick", "Grube", "KanteA", "KanteB"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
-    cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
+    cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1), custom_output("Glanz", F1)])
     # Mesh-Koordinaten (cm): der Terrarium-Actor steht unverschoben im Ursprung
     wp = expr(m, unreal.MaterialExpressionLocalPosition, -800, -200)
     vn = expr(m, unreal.MaterialExpressionVertexNormalWS, -800, -100)
@@ -663,7 +666,7 @@ def sand_material(tex):
     MEL.connect_material_property(cu, "NormalWS", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(const1(m, 0.25, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(cu, "Glanz", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
 

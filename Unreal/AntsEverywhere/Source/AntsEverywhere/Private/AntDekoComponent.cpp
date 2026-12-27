@@ -388,7 +388,9 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::Cu
 	// Zweige und Rinde auch dann, wenn nur ein Ende über die Grube ragt: Es hing unscharf mitten vor den Kammern
 	const auto OverPit = [&](const FPiece& P) {
 		if (Open(P.X, P.Z, P.Ground - 1)) return true;
-		if (!P.bFixed || !Parts[P.Mesh] || !Parts[P.Mesh]->GetStaticMesh()) return false;
+		// Moospolster und große Blätter ragen weit über ihren Mittelpunkt hinaus und standen vor der Kammer (PC-Lauf 4, 105_rechts)
+		const bool bBreit = (P.Mesh >= Deko::MoosA && P.Mesh <= Deko::MoosD) || (P.Mesh >= Deko::LaubA && P.Mesh <= Deko::LaubD) || (P.Mesh >= Deko::FalllaubA && P.Mesh <= Deko::StreuH);
+		if (!(P.bFixed || bBreit) || !Parts[P.Mesh] || !Parts[P.Mesh]->GetStaticMesh()) return false;
 		const FBox Box = Parts[P.Mesh]->GetStaticMesh()->GetBoundingBox();
 		const FVector Mid = Box.GetCenter(), Half = Box.GetExtent() * 0.8;
 		for (int32 a = 0; a < 6; a++)
