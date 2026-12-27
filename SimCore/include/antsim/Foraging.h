@@ -95,6 +95,12 @@ namespace AntSim
         byte called = 0;        // von einer Finderin zu großer Beute gerufen (Quelle + 1, 0 = nein)
         float vain = 0.0f;      // vergebliche Jagden der letzten Zeit
         float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
+        byte aim = 0;           // Beute, auf die sie gerade zuläuft (Quelle + 1, 0 = keine)
+        byte stuck = 0;         // so viele Schritte kam sie ihr nicht näher (ein Stein liegt dazwischen)
+        byte detours = 0;       // so oft lief sie schon außen herum
+        byte beyond = 0;        // Beute, die sie auf diesem Gang aufgegeben hat (Quelle + 1, 0 = keine)
+        int around = 0;         // so viele Schritte läuft sie noch außen herum
+        float closest = 0.0f;   // so nah (mm) war sie der Beute schon
         int3 last;              // Zelle beim letzten Tick
         int block = -1;         // 4-mm-Block (Begegnungen)
 
@@ -211,7 +217,8 @@ namespace AntSim
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
         float3 Target(const ForageSource& src, int i, int3 c) const;
         int SourceAt(int goal) const;
-        int SourceNear(float3 p, float reach, byte want, int skip = 0) const; // skip: Eintrag + 1, der nicht zählt
+        int SourceNear(float3 p, float reach, byte want, int skip = 0, int skipPrey = 0) const; // skip: Eintrag + 1, der nicht zählt; skipPrey: ebenso die Quelle + 1
+        void Detour(ForagerMind& m, int i, int src, float away, float radius, bool big) const;
         void ChooseGuide(Ant& a, int i, int3 c);
         bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
