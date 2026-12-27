@@ -3,8 +3,8 @@
 """Vorher/Nachher-Vergleich auf dem PC: misst zwei fertig gebaute Projektordner abwechselnd mit ant.bench,
 macht von beiden dieselben Bilder und schreibt bericht.md und bericht.html.
 
-  vergleich.py --alt E:\\...\\backup\\Unreal\\AntsEverywhere --neu E:\\AntsEverywhere-Unreal\\Unreal\\AntsEverywhere
-               --ziel E:\\AntsEverywhere-Vergleich [--engine G:\\UnrealEngine\\UE_5.9] [--ameisen 2000]
+  vergleich.py --alt E:\\...\\backup\\Unreal\\AntsEverywhere --neu G:\\Projekte\\AntsEverywhere-Unreal\\Unreal\\AntsEverywhere
+               --ziel G:\\Projekte\\AntsEverywhere-Unreal\\_lokal\\Vergleich [--engine G:\\UnrealEngine\\UE_5.9] [--ameisen 2000]
                [--laeufe 3] [--mehr 3000,4000] [--ohne-bilder] [--probe]
 
 Python ohne Installation: <Engine>\\Engine\\Binaries\\ThirdParty\\Python3\\Win64\\python.exe
