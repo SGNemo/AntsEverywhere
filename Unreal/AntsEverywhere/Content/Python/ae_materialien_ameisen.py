@@ -505,6 +505,17 @@ def _fern_beine(h, m):
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
+def _im_nest(h, m):
+    """Unter der Erde gibt es keinen Himmel, der sich spiegeln könnte: dort lagen große hellgraue, scharf begrenzte Flecken auf den
+    Rücken und weiße Säume an den Beinen (PC-Lauf 4, 110). ImNest = 1, sobald die Kamera im Nest ist (UAntCreaturesComponent)."""
+    ao = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -350, 1300)
+    ao.set_editor_property("const_a", 1.0)
+    ao.set_editor_property("const_b", 0.35)
+    if not MEL.connect_material_expressions(h["scalar_param"](m, "ImNest", 0.0, -800, 1300), "", ao, "Alpha"):
+        h["warn"]("Ameisen-Material: ImNest nicht verbunden")
+    MEL.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+
 def cuticle_material(h, name="M_AmeisePanzer"):
     fern = name != "M_AmeisePanzer"
     m = h["new_material"](name)
@@ -536,6 +547,7 @@ def cuticle_material(h, name="M_AmeisePanzer"):
         if ziel is None or not MEL.connect_material_property(cu, name, ziel):
             h["warn"]("Ameisen-Material: %s (Clear Coat) nicht verbunden" % name)
     MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    _im_nest(h, m)
     if fern:
         _fern_beine(h, m)
     return h["finish"](m)
@@ -565,6 +577,7 @@ def brood_material(h):
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(h["const1"](m, 0.35, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    _im_nest(h, m)
     return h["finish"](m)
 
 

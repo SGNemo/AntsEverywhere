@@ -371,6 +371,14 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		if (WingInstance) WingInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
 	}
 
+	// Kamera im Nest: Panzer und Brut spiegeln keinen Himmel (Material-Eingang ImNest)
+	if (FMath::Abs(NestInside - NestInsideApplied) > 0.02f || (NestInside != NestInsideApplied && (NestInside <= 0.f || NestInside >= 1.f)))
+	{
+		NestInsideApplied = NestInside;
+		for (UMaterialInstanceDynamic* I : { CuticleInstance.Get(), FarInstance.Get(), BroodInstance.Get() })
+			if (I) I->SetScalarParameterValue(TEXT("ImNest"), NestInside);
+	}
+
 	// Beine und Fühler ganzer Ameisen bleiben mindestens 1,5 gerechnete Bildpunkte breit (FERN_BEINE_HLSL)
 	const APlayerController* Viewer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (FarInstance && Viewer && Viewer->PlayerCameraManager)

@@ -241,7 +241,7 @@ static int Zeigen(int c, char** v)
 	const float zurueck = c > 8 ? (float)std::atof(v[8]) : 0.0f;
 	struct Treffer { float wert; int ameise, bild; };
 	std::vector<AntCam::RideCam> alle; std::vector<Treffer> treffer;
-	AntCam::RideCam ride; AntCam::Pose sicht;
+	AntCam::RideCam ride; AntCam::WatchCam schau; AntCam::Pose sicht;
 	auto fest = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
 	for (int k = 0; k < bilder; k++)
 	{
@@ -271,15 +271,18 @@ static int Zeigen(int c, char** v)
 			}
 			continue;
 		}
-		if (reiter >= 0 && reiter < w.Motion.Bodies.Length()) sicht = ride.Step(w.Motion.Bodies[reiter], dt, 0, 0, zurueck, fest);
+		const bool ganz = reiter >= 0 && zurueck >= 0.35f && w.Ants.Ants[reiter].state == AntState::Queen && !std::getenv("VONHINTEN");
+		if (ganz) { const AntBody& Q = w.Motion.Bodies[reiter]; sicht = schau.Step(math::lerp(Q.thorax, Q.gaster, 0.3f), zurueck + 0.45f, dt, w.Motion.Bodies, w.Motion.Bodies.Length(), reiter, fest); }
+		else if (reiter >= 0 && reiter < w.Motion.Bodies.Length()) sicht = ride.Step(w.Motion.Bodies[reiter], dt, 0, 0, zurueck, fest);
 		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000);
 		rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
 		f.Tick(dt);
 		AntVis::BuildFrame(f, w, rig, sichtbar, mitte, ps);
 		AntVis::ShareBrood(f, w);
-		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter, zurueck, w.Motion.Bodies[reiter].head);
+		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter, zurueck, w.Motion.Bodies[reiter].head, w.Motion.Bodies[reiter].thorax, w.Motion.Bodies[reiter].gaster);
 	}
 
+	if (reiter >= 0) std::printf("Tier zu sehen: %.2f, Abstand %.2f cm\n", AntCam::WatchCam::Seen(sicht.pos, w.Motion.Bodies, w.Motion.Bodies.Length(), reiter), math::length(sicht.pos - w.Motion.Bodies[reiter].thorax));
 	if (reiter == -2)
 	{
 		std::sort(treffer.begin(), treffer.end(), [](const Treffer& a, const Treffer& b) { return a.wert > b.wert; });

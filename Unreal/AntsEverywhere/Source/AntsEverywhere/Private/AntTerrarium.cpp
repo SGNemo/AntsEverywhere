@@ -1699,6 +1699,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->RideAnt = RideAnt;
 	Creatures->RideBack = IsWatching() ? 0.f : RideBack; // beim Zuschauen verschwindet nur, wer die Kamera berührt
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
+	Creatures->NestInside = Inside;
 	Creatures->PhotoAnt = PhotoAnt;
 	Creatures->PhotoLook = PhotoLook;
 	Creatures->PhotoClear = PhotoClear;
@@ -1952,6 +1953,20 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
 		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)),
 			T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(W.fwd), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), AntSim::math::length(Spot - W.pos) - AntCam::RideFocusCm);
+		return;
+	}
+	// Königin aus Abstand: Ihr Hinterleib ist länger als die Kammer hoch, von hinten sah man nur ihren Rücken oder Beine der anderen
+	// (PC-Lauf 4). Die Kamera sucht sich in der Kammer einen Platz mit freiem Blick auf das ganze Tier.
+	const bool bWhole = bRideQueen && RideBack >= (bQueenWhole ? 0.30f : 0.35f);
+	if (bWhole != bQueenWhole) { bQueenWhole = bWhole; S.Watch.Reset(); S.Ride.Reset(); }
+	if (bWhole)
+	{
+		const auto& Bodies = S.World.Motion.Bodies;
+		const auto& Q = Bodies[RideAnt];
+		const AntCam::Pose W = S.Watch.Step(AntSim::math::lerp(Q.thorax, Q.gaster, 0.3f), RideBack + 0.45f, DeltaSeconds, Bodies, Bodies.Length(), RideAnt, Solid);
+		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
+		const float3 F = AntCam::Turn(AntCam::Turn(W.fwd, AntSim::math::cross(W.up, W.fwd), -RidePitch * 0.0174533f), W.up, RideYaw * 0.0174533f);
+		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)), T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(F), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), RideBack);
 		return;
 	}
 	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, Solid);
