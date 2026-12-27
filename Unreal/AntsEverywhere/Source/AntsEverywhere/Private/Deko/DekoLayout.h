@@ -38,12 +38,13 @@ namespace Deko
 		// (G ist ein einzelnes Glied, Erdwand.cpp reiht sie aneinander), Broesel = Handvoll Krümel aller Größen für die Abbruchkante
 		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6, BroeselA, BroeselB, BroeselC,
 		ErdstueckA, ErdstueckB, ErdstueckC, ErdstueckD, // Stück gebrochener Erdwand aus eingebetteten Brocken und Krümeln
+		FlechtenA, FlechtenL = FlechtenA + 11, FlechtenStamm, // liegen genau auf FelsA bis FelsL und dem Stamm, gleiche Lage und Größe
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
-	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= ErdstueckD); }
-	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
-	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
+	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= FlechtenStamm); }
+	/// Körnchen, Krümelboden und Flechten werfen keinen eigenen Schatten
+	inline bool IsFlat(int i) { return (i >= KoernerA && i <= TeppichC) || (i >= FlechtenA && i <= FlechtenStamm); }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
 	/// Halbmesser (cm) ausladender Pflanzenteile bei Größe 1, 0 = klein oder kein Teil, das Wasser verdecken kann
 	inline float Ausladung(int i)
@@ -77,6 +78,9 @@ namespace Deko
 		int column = -1;        // Säule (x + sizeX·z), deren Höhe es folgt; -1 = liegt fest
 		float ground = 0;       // Bodenhöhe (cm) dieser Säule beim Aufstellen
 	};
+
+	/// Legt auf jeden trockenen Felsen und Stamm ab from seine Flechten.
+	void Flechten(std::vector<Inst>& all, size_t from = 0);
 
 	/// Feld für Moos bzw. Kies an der Stelle (Anteil 0..1 von Breite und Tiefe), 0..1. Auch fürs Bodenmaterial nutzbar.
 	float MossAt(float fx, float fz);

@@ -592,6 +592,38 @@ def korn_mat():
     return m.m
 
 
+def flechte_mat():
+    """Wie FLECHTE_HLSL in ae_deko.py: Farben daraus gelesen."""
+    quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read().split("FLECHTE_HLSL", 1)[1]
+    farben = [[tuple(float(x) for x in f.split(",")) for f in re.findall(r"float3\(([^)]*)\)", re.search(r"const float3 %s\[4\] = \{(.*?)\};" % n, quelle).group(1))] for n in ("Tief", "Mitte", "Licht")]
+    m = Mat("flechte")
+    uv = m.n("ShaderNodeSeparateXYZ")
+    m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
+    pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
+    nz = m.n("ShaderNodeTexNoise")
+    m.link(pos, nz.inputs[0])
+    nz.inputs[2].default_value, nz.inputs[3].default_value = 60, 4
+    art = m.math("FLOOR", uv.outputs[0], 0.0)
+    ton = m.math("ADD", m.math("DIVIDE", m.math("SUBTRACT", m.math("SUBTRACT", uv.outputs[0], art), 0.1), 0.8), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.5), 0.5))
+    c = None
+    for i in range(4):
+        r = m.n("ShaderNodeValToRGB")
+        r.color_ramp.elements[0].position, r.color_ramp.elements[1].position = 0.05, 1.0
+        r.color_ramp.elements.new(0.55)
+        for e, f in zip(r.color_ramp.elements, (farben[0][i], farben[1][i], farben[2][i])):
+            e.color = (*f, 1)
+        m.link(ton, r.inputs[0])
+        c = r.outputs[0] if c is None else m.mix("MIX", m.math("GREATER_THAN", art, i - 0.5), c, r.outputs[0])
+    m.link(c, m.b.inputs["Base Color"])
+    m.b.inputs["Roughness"].default_value = 0.9
+    m.b.inputs["Specular IOR Level"].default_value = 0.25
+    bump = m.n("ShaderNodeBump")
+    bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.004
+    m.link(nz.outputs[0], bump.inputs["Height"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
 def polster_mat():
     """Wie POLSTER_HLSL in ae_deko.py: Farben daraus gelesen."""
     quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
@@ -659,7 +691,7 @@ def coords(me):
 for q in S["inst"]:
     name, key = S["meshes"][q[0]]
     if key not in mats:
-        mats[key] = korn_mat() if key == "korn" else polster_mat() if key == "polster" else deko_mat(key)
+        mats[key] = korn_mat() if key == "korn" else polster_mat() if key == "polster" else flechte_mat() if key == "flechte" else deko_mat(key)
     up = Vector((q[4], q[6], q[5])).normalized()
     rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)

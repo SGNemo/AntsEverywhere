@@ -694,6 +694,41 @@ AO = saturate(Licht.r);                 // Teppich aus Krümeln: gebackenes Lich
 return c * lerp(0.22, 1.0, AO);
 """
 
+FLECHTE_HLSL = r"""
+// Flechten auf Felsen (Tools/Deko/flechten_backen.py): UV.x = Art + 0,1 + 0,8 * Ton. Je Art drei Farben: Lager und Fruchtkörper, Scholle, heller Rand
+const float3 Tief[4] = { float3(0.030, 0.026, 0.021), float3(0.013, 0.013, 0.010), float3(0.040, 0.034, 0.024), float3(0.150, 0.042, 0.008) };
+const float3 Mitte[4] = { float3(0.180, 0.184, 0.158), float3(0.145, 0.155, 0.062), float3(0.128, 0.148, 0.108), float3(0.200, 0.095, 0.020) };
+const float3 Licht[4] = { float3(0.290, 0.292, 0.258), float3(0.215, 0.225, 0.095), float3(0.215, 0.238, 0.180), float3(0.290, 0.155, 0.036) };
+struct FKornRauschen
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	// Rauschen (x) und seine Steigung (yzw)
+	float4 R(float3 p)
+	{
+		float3 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+		float a = H(i), b = H(i + float3(1,0,0)), c = H(i + float3(0,1,0)), e = H(i + float3(1,1,0));
+		float g = H(i + float3(0,0,1)), h = H(i + float3(1,0,1)), k = H(i + float3(0,1,1)), l = H(i + float3(1,1,1));
+		float x0 = lerp(lerp(a, b, u.x), lerp(c, e, u.x), u.y), x1 = lerp(lerp(g, h, u.x), lerp(k, l, u.x), u.y);
+		return float4(lerp(x0, x1, u.z), d.x * lerp(lerp(b - a, e - c, u.y), lerp(h - g, l - k, u.y), u.z),
+			d.y * lerp(lerp(c - a, e - b, u.x), lerp(k - g, l - h, u.x), u.z), d.z * (x1 - x0));
+	}
+} k;
+int s = clamp((int)UV.x, 0, 3);
+float ton = saturate((UV.x - (float)s - 0.1) / 0.8);
+float3 n = normalize(N), q = P + 100.0;
+//PIXEL
+float nah = saturate(1.3 - 150.0 * kPixel);
+float4 grob = k.R(q * 60.0), fein = k.R(q * 260.0 + 7.0);
+float3 g = (grob.yzw * 0.30 + fein.yzw * 0.45) * nah;
+NormalWS = normalize(n - 0.7 * (g - n * dot(g, n)));
+float t = saturate(ton + nah * (0.22 * (grob.x - 0.5) + 0.20 * (fein.x - 0.5)));
+float3 c = t < 0.55 ? lerp(Tief[s], Mitte[s], smoothstep(0.05, 0.55, t)) : lerp(Mitte[s], Licht[s], (t - 0.55) / 0.45);
+c *= 0.86 + 0.28 * k.R(q * 2.3).x;
+Rough = 0.90;
+AO = saturate(Ecke.r);
+return c * lerp(0.55, 1.0, AO);
+"""
+
 GLAS_HLSL = r"""
 // Blätter, die über die Scheibe hinausragen, schmiegen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0).
 // Der letzte Millimeter wird gestaucht statt abgeschnitten: lägen alle in einer Ebene, flimmerten sie ineinander.
@@ -1182,6 +1217,27 @@ def korn_material(h):
     return h["finish"](m)
 
 
+def flechte_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_flechte")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    m.set_editor_property("tangent_space_normal", False)
+    cu = _custom(h, m, FLECHTE_HLSL.replace("//PIXEL", PIXEL_HLSL), "Flechten", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -300), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(h["const1"](m, 0.25, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
 def polster_material(h):
     P = unreal.MaterialProperty
     m = h["new_material"]("M_Deko_polster")
@@ -1625,7 +1681,7 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 2
-    for key, bauen in (("korn", korn_material), ("polster", polster_material), ("wasserfall", fall_material)):
+    for key, bauen in (("korn", korn_material), ("flechte", flechte_material), ("polster", polster_material), ("wasserfall", fall_material)):
         try:
             mats[key] = bauen(h)
         except Exception as e:  # noqa: BLE001
@@ -1645,7 +1701,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "wurzel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "wurzel", "korn", "polster", "flechte"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
