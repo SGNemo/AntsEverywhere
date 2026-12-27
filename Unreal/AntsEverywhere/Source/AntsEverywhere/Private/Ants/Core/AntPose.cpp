@@ -856,10 +856,11 @@ namespace AntVis
         const float3 axis = m::normalizesafe(b.thorax - b.gaster, float3(0, 0, 1));
         const float wide = queen ? 0.068f * s : 0.046f * s * (1.0f + 0.3f * b.fill), half = (queen ? 0.075f : 0.042f) * s;
         auto ball = [&](float3 p, float r) { f.antBalls.push_back(float4(p.x, p.y, p.z, r)); };
-        ball(b.gaster + axis * half, wide * 0.92f); ball(b.gaster, wide); ball(b.gaster - axis * half, wide * 0.82f);
+        const float3 rear = b.thorax - axis * (AntSim::BodyParts::GasterAt(queen) * s); // dort ist er gezeichnet, nicht an b.gaster
+        ball(rear + axis * half, wide * 0.92f); ball(rear, wide); ball(rear - axis * half, wide * 0.82f);
         ball(b.thorax + axis * (0.026f * s), (queen ? 0.034f : 0.023f) * s); ball(b.thorax - axis * (0.026f * s), (queen ? 0.032f : 0.020f) * s);
         ball(b.head, (queen ? 0.038f : 0.034f) * s);
-        f.antAt.push_back(float4(b.thorax.x, b.thorax.y, b.thorax.z, m::distance(b.thorax, b.gaster) + half + wide));
+        f.antAt.push_back(float4(b.thorax.x, b.thorax.y, b.thorax.z, AntSim::BodyParts::GasterAt(queen) * s + half + wide));
         f.antOf.push_back(id);
         if (f.antGrid.size() != 1024) f.antGrid.assign(1024, -1);
         const int slot = AP_AntSlot((int)std::floor(b.thorax.x / AP_AntCell), (int)std::floor(b.thorax.y / AP_AntCell), (int)std::floor(b.thorax.z / AP_AntCell));

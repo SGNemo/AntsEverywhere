@@ -755,7 +755,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 		FVector Hit;
 		float Cm = T->RaycastSoil(From, Dir, Hit) ? (float)FVector::Dist(From, Hit) : 0.f;
 		if (T->FocusRockDepth > 0.f && (Cm <= 0.f || T->FocusRockDepth < Cm)) Cm = T->FocusRockDepth;
-		C->SetFocus(Cm);
+		C->SetFocus(Cm < 0.3f ? 0.f : Cm); // streift die Kamera eine Kante, wäre sonst alles unscharf (PC-Lauf 4, 107)
 	}
 
 	// --- Tasten
