@@ -292,6 +292,8 @@ namespace
             { "mehlwurm", float3(29.6f, 0.65f, -1.2f), float3(29.6f, 0.05f, 0.0f), 40.0f, 1400, 800 },
             { "mehlwurm_kurve", float3(33.0f, 1.15f, -0.75f), float3(33.0f, 0.05f, 0.0f), 40.0f, 1400, 900 },
             { "grille", float3(31.5f, 0.45f, -1.1f), float3(31.0f, 0.12f, 0.0f), 40.0f, 1400, 900 },
+            { "grille_nah", float3(31.75f, 0.42f, -0.38f), float3(31.16f, 0.16f, -0.10f), 34.0f, 1500, 1000 },
+            { "grille_oben", float3(31.05f, 1.35f, 0.02f), float3(31.0f, 0.1f, 0.0f), 44.0f, 1400, 1000 },
             { "uebersicht"
 , float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
             { "arbeiterin_schraeg", float3(0.45f, 0.30f, 0.42f), float3(0.0f, 0.04f, -0.01f), 40.0f, 1400, 1000 },

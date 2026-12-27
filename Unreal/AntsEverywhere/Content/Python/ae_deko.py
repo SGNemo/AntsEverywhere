@@ -38,7 +38,7 @@ SETS = ("rinde", "zweig", "stiel", "wurzel") + LEAF
 PFLANZE = {
     "halm": (((0.44, 0.56, 0.31), (0.62, 0.73, 0.40), 0.90, 0.26), 0.62, 0.24, 0.070),
     "gras": (((0.48, 0.60, 0.36), (0.66, 0.78, 0.46), 0.90, 0.22), 0.66, 0.24, 0.060),
-    "wedel": (((0.46, 0.52, 0.32), (0.84, 0.86, 0.50), 0.90, 0.32), 0.60, 0.12, 0.030),
+    "wedel": (((0.38, 0.45, 0.28), (0.66, 0.70, 0.41), 0.80, 0.34), 0.60, 0.12, 0.030),
     "kraut": (((0.42, 0.48, 0.28), (0.66, 0.70, 0.38), 0.84, 0.30), 0.52, 0.16, 0.030),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
@@ -143,7 +143,7 @@ float lodQ = max(log2(kPixel * Texel / Kachel) - 0.5, 0.0), lodF = max(log2(kPix
 #define BTF(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodF)
 // Dreiseitige Projektion in cm: keine Nähte, kein Verzerren, gleiche Körnung auf Kies und Felsen
 float3 n = normalize(N);
-float Zu = Zufall >= 1.0 ? Zufall - 1.0 : Zufall;
+float Zu = Zufall >= 3.5 ? frac(Zufall * 0.01371) : Zufall >= 1.0 ? Zufall - 1.0 : Zufall;
 float3 w = pow(abs(n), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / Kachel + Zu * float3(5.3, 7.1, 3.7);
 float3 f = q * Fein + float3(0.31, 0.77, 0.13);
@@ -166,7 +166,7 @@ float3 col = Zu < 0.5 ? lerp(Dunkel, Mittel, Zu * 2.0) : lerp(Mittel, Hell, Zu *
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.064, 0.050, 0.038) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
 col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
-float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
+float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 && Zufall < 3.5 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
 col *= lerp(1.0, 0.21, nass) * lerp(1.0, 0.75 + 0.25 * col / max(max(col.r, col.g), max(col.b, 1e-3)), nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.13 + 0.10 * fine.g / 0.35, nass);
 NormalWS = normalize(lerp(NormalWS, n, 0.72 * nass)); // der Wasserfilm füllt die Poren: zusammenhängender Glanz statt Krümel
@@ -546,7 +546,10 @@ float gross = w.R(q * 0.45) * 0.65 + w.R(q * 1.3) * 0.35;
 float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
 float grau = dot(Foto, float3(0.30, 0.59, 0.11));
 float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
-return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+c = lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27): Was heller ist als trockenes Gras, wird gedämpft
+float hell = dot(c, float3(0.30, 0.59, 0.11));
+return c * (min(hell, 0.20) + 0.40 * max(hell - 0.20, 0.0)) / max(hell, 1e-4);
 """
 
 MATT = ("halm", "gras", "wedel", "kraut")
@@ -1069,7 +1072,15 @@ def stein_material(h, key, tex):
     h["setp"](m, "used_with_nanite", True)
     code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
     if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
-        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"]
+                            + """
+// Auf der Erdwand bringt jedes Stück die Farbe des Fotos dahinter mit (Erdwand.cpp, Ton), jedes Korn seine eigene Helligkeit
+if (Zufall >= 3.5)
+{
+	float ton = Zufall - 4.0;
+	float3 t7 = floor(float3(fmod(ton, 128.0), fmod(ton / 128.0, 128.0), ton / 16384.0) + 0.001) / 127.0;
+	col = t7 * t7 * (0.42 + 0.50 * Sauber.b);
+}""")
     cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),

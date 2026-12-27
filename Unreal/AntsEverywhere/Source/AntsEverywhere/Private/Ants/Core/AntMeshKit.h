@@ -92,6 +92,12 @@ namespace AntVis
         HeadScan,       // Kopf der Arbeiterin nach dem Mikro-CT-Scan (Schalter ant.scan, PoseSettings::scanForm)
         MandibleScanL,  // ihre Kiefer aus demselben Scan: Ursprung = Gelenk, Maße des Scans / 0,037
         MandibleScanR,
+        CricketThigh,   // Grille, Teile in wahrer Dicke bei Länge 1 (+z), gleichmäßig vergrößert (GrilleFormen.inl): Schenkel des Sprungbeins
+        CricketShin,    // Schiene des Sprungbeins mit Dornen
+        CricketFemur,   // Schenkel und Schiene der vorderen Beine
+        CricketTibia,
+        CricketFoot,    // Fuß: drei Glieder, zwei Krallen
+        CricketFeeler,  // Fühler, lang und fadendünn
         Count
     };
 
