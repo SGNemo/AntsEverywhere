@@ -143,7 +143,14 @@ def stein_mat(key, fest=False):
         gr_ = m.n("ShaderNodeRGBToBW")
         m.link(ko.outputs["Color"], gr_.inputs[0])
         fine = m.mix("MIX", gr_.outputs[0], (0.17, 0.17, 0.17), (0.56, 0.54, 0.50))
-    col = m.mix("MULTIPLY", 1.0, ramp.outputs[0], big)
+    grund = ramp.outputs[0]
+    if key == "krume" and not fest:
+        oi, sb, sc_ = m.n("ShaderNodeObjectInfo"), m.n("ShaderNodeAttribute", attribute_name="Sauber"), m.n("ShaderNodeSeparateColor")
+        m.link(sb.outputs[0], sc_.inputs[0])
+        sk_ = m.n("ShaderNodeVectorMath"); sk_.operation = "SCALE"
+        m.link(oi.outputs["Color"], sk_.inputs[0]); m.link(m.math("ADD", m.math("MULTIPLY", sc_.outputs[2], 0.50), 0.42), sk_.inputs["Scale"])
+        grund = m.mix("MIX", oi.outputs["Alpha"], sk_.outputs[0], grund)
+    col = m.mix("MULTIPLY", 1.0, grund, big)
     col = m.mix("MULTIPLY", 0.6, col, m.mix("MULTIPLY", 1.0, fine, (2.857, 2.857, 2.857)))
     col = m.mix("MULTIPLY", 1.0, col, (2.857, 2.857, 2.857))
     vc = m.n("ShaderNodeAttribute", attribute_name="Sauber")
@@ -517,6 +524,9 @@ def simple(name, col, rough, **kw):
 def add(me, mw, mat, ton=0.5):
     o = bpy.data.objects.new(me.name, me)
     o.color = (ton, ton, ton, 1)
+    if ton >= 3.5:                                         # Farbe des Fotos wie im Spiel (Erdwand.cpp, Ton)
+        t_ = int(ton) - 4
+        o.color = tuple(((t_ >> k_) % 128 / 127) ** 2 for k_ in (0, 7, 14)) + (0,)
     o.matrix_world = mw
     sc.collection.objects.link(o)
     if mat:

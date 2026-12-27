@@ -143,7 +143,7 @@ float lodQ = max(log2(kPixel * Texel / Kachel) - 0.5, 0.0), lodF = max(log2(kPix
 #define BTF(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodF)
 // Dreiseitige Projektion in cm: keine Nähte, kein Verzerren, gleiche Körnung auf Kies und Felsen
 float3 n = normalize(N);
-float Zu = Zufall >= 1.0 ? Zufall - 1.0 : Zufall;
+float Zu = Zufall >= 3.5 ? frac(Zufall * 0.01371) : Zufall >= 1.0 ? Zufall - 1.0 : Zufall;
 float3 w = pow(abs(n), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / Kachel + Zu * float3(5.3, 7.1, 3.7);
 float3 f = q * Fein + float3(0.31, 0.77, 0.13);
@@ -166,7 +166,7 @@ float3 col = Zu < 0.5 ? lerp(Dunkel, Mittel, Zu * 2.0) : lerp(Mittel, Hell, Zu *
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.064, 0.050, 0.038) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
 col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
-float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
+float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 && Zufall < 3.5 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
 col *= lerp(1.0, 0.21, nass) * lerp(1.0, 0.75 + 0.25 * col / max(max(col.r, col.g), max(col.b, 1e-3)), nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.13 + 0.10 * fine.g / 0.35, nass);
 NormalWS = normalize(lerp(NormalWS, n, 0.72 * nass)); // der Wasserfilm füllt die Poren: zusammenhängender Glanz statt Krümel
@@ -1069,7 +1069,15 @@ def stein_material(h, key, tex):
     h["setp"](m, "used_with_nanite", True)
     code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
     if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
-        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"]
+                            + """
+// Auf der Erdwand bringt jedes Stück die Farbe des Fotos dahinter mit (Erdwand.cpp, Ton), jedes Korn seine eigene Helligkeit
+if (Zufall >= 3.5)
+{
+	float ton = Zufall - 4.0;
+	float3 t7 = floor(float3(fmod(ton, 128.0), fmod(ton / 128.0, 128.0), ton / 16384.0) + 0.001) / 127.0;
+	col = t7 * t7 * (0.42 + 0.50 * Sauber.b);
+}""")
     cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),

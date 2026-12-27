@@ -21,6 +21,20 @@ namespace Deko
 #include "ErdwandHoehe.inc"
 		};
 
+		constexpr int TonB = 128, TonT = 96;             // Farbe des Fotos, je 5 mm ein Wert: je Kanal 7 Bit, Wurzel der Helligkeit
+		const unsigned char TonKarte[TonT * TonB * 3] = {
+#include "ErdwandTon.inc"
+		};
+
+		/// Farbe des Fotos an dieser Stelle als eine Zahl für die Krümel, die darauf liegen (M_Deko_krume packt sie aus: ab 4)
+		float Ton(float x, float t, float hell)
+		{
+			const int i = (((int)std::floor(x * 2.0f) % TonB) + TonB) % TonB, j = m::clamp((int)(t * 2.0f), 0, TonT - 1);
+			int s = 4;
+			for (int k = 0; k < 3; k++) s += m::clamp((int)((float)TonKarte[3 * (j * TonB + i) + k] * hell + 0.5f), 0, 127) << (7 * k);
+			return (float)s;
+		}
+
 		/// Höhe des Scans (cm über der tiefsten Stelle); x läuft um, t = Tiefe unter der Oberfläche
 		float ScanHoehe(float x, float t)
 		{
@@ -119,6 +133,36 @@ namespace Deko
 					const float wt = m::max(zeile[(size_t)(d - 1)] - zeile[(size_t)(c - 1)], 0.01f);
 					out.hang.push_back(float3(dreh * quer, (V(i, d) - V(i, c)) / wt, V(i, jj)));
 				}
+			// Schmale steile Stellen fallen in dem Mittel weg, dort zöge sich das Foto zu Schlieren (Ecken in PC-Runde 27). M_Erdwand zeigt sie
+			// als Krümel in der Farbe der Umgebung; der Wert reicht einen Punkt über die Stelle hinaus und läuft dann weich aus
+			std::vector<float> zug(stand.size()), weit(stand.size());
+			const size_t vorher = out.hang.size() - stand.size();
+			const int letzte = (int)sp.size() - 1;
+			for (int i = 0; i <= letzte; i++)
+				for (int j = 0; j < nz; j++)
+				{
+					const int jj = m::max(j, 1), a = m::max(i - 1, 0), b = m::min(i + 1, letzte), c = m::max(jj - 1, 1), d = m::min(jj + 1, nz - 1), k = i * nz + j;
+					auto V = [&](int p, int l) { return stand[(size_t)(p * nz + l)]; };
+					const float gx = dreh * (V(b, jj) - V(a, jj)) / m::max(sp[(size_t)b].x - sp[(size_t)a].x, 0.01f);
+					const float gt = (V(i, d) - V(i, c)) / m::max(zeile[(size_t)(d - 1)] - zeile[(size_t)(c - 1)], 0.01f);
+					const float3& h = out.hang[vorher + (size_t)k];
+					zug[(size_t)k] = Weich(0.42f, 1.00f, m::max(m::length(float2(gx - h.x, gt - h.y)), 0.62f * m::length(float2(gx, gt))));
+					out.fein.push_back(float3(gx, gt, 0.0f));
+				}
+			for (int lauf = 0; lauf < 3; lauf++, zug.swap(weit))
+				for (int i = 0; i <= letzte; i++)
+					for (int j = 0; j < nz; j++)
+					{
+						float groesster = 0.0f, summe = 0.0f, zahl = 0.0f;
+						for (int u = m::max(i - 1, 0); u <= m::min(i + 1, letzte); u++)
+							for (int v = m::max(j - 1, 0); v <= m::min(j + 1, nz - 1); v++)
+							{
+								const float z = zug[(size_t)(u * nz + v)];
+								groesster = m::max(groesster, z); summe += z; zahl += 1.0f;
+							}
+						weit[(size_t)(i * nz + j)] = lauf == 0 ? groesster : summe / zahl;
+					}
+			for (size_t k = 0; k < zug.size(); k++) out.fein[vorher + k].z = zug[k];
 			for (int i = 0; i + 1 < (int)sp.size(); i++)
 				for (int j = 0; j + 1 < nz; j++)
 				{
@@ -203,7 +247,7 @@ namespace Deko
 				const float tief = 3.0f + 1.2f * AntSim::noise::cnoise(float2(BildOrt(seite, x) * 0.21f, 55.0f));
 				const float t = e < 0.86f ? 0.04f + tief * std::pow(a, 1.35f) : 3.0f + 14.0f * a * a;
 				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
-				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, 0.35f * c1);
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, t > 1.6f + 1.2f * b ? Ton(BildOrt(seite, x), t, 0.86f + 0.22f * c1) : 0.35f * c1);
 			}
 			// Krümel über die ganze Tiefe, vor allem an schrägen Flanken: Dort liegt das Foto schief und sah von der Seite aus wie Schlieren
 			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
@@ -214,7 +258,19 @@ namespace Deko
 				if (z.Next() < 0.8f * Weich(3.0f, 14.0f, m::max(-x, x - 20.0f))) continue;
 				const float t = 2.6f + 19.0f * a, w = BildOrt(seite, x), flanke = std::fabs(Vor(w + 0.25f, t) - Vor(w - 0.25f, t)) * 2.0f;
 				if (e > 0.10f + 0.95f * Weich(0.25f, 0.9f, flanke) || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.35f)) continue;
-				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.020f, 0.50f + 0.65f * c1, 2.0f * Pi * d, 0.35f * c1);
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.020f, 0.50f + 0.65f * c1, 2.0f * Pi * d, Ton(w, t, 0.86f + 0.22f * c1));
+			}
+			// Gebrochene Erde aus echten Brocken und Steinchen über gut die Hälfte der Wand. Von der Seite gesehen (Blick auf die Ecke) drängen
+			// sich im flachen Foto alle Steine zu senkrechten Strichen zusammen, Körper nicht
+			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
+			{
+				Zufall z = Los(k, 6 + 8 * seite);
+				z.Next();
+				const float x = (float)k * 0.045f + 0.4f * (z.Next() - 0.5f), a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
+				if (x < x0 + 0.1f || x > x1 - 0.1f || z.Next() < 0.65f * Weich(9.0f, 28.0f, m::max(-x, x - 20.0f))) continue;
+				const float t = 1.9f + 20.5f * a, w = BildOrt(seite, x), dicht = 0.86f + 0.80f * AntSim::noise::cnoise(float2(w * 0.23f, t * 0.31f + 40.0f));
+				if (e > dicht || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.8f) || !Fest(Suche(x), t - 0.8f) || !Fest(Suche(x + 0.8f), t) || !Fest(Suche(x - 0.8f), t)) continue;
+				Auflegen(ErdstueckA + (int)(b * 3.999f), x, t, -0.015f - 0.035f * d, 0.60f + 0.70f * c1, 2.0f * Pi * d, Ton(w, t, 0.90f + 0.20f * b));
 			}
 			// Einzelne kräftige Wurzeln: Glied an Glied der Wand nach, gut zur Hälfte in der Erde. Mal tauchen sie ganz ein, zur Spitze werden sie dünn
 			auto Strang = [&](auto&& selbst, Zufall& z, float x, float t, float richtung, float halb, float lang, int stufe) -> void
