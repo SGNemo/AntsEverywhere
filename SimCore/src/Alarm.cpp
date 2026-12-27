@@ -500,7 +500,9 @@ namespace AntSim
                 if (wanted == 0 || !free || (guardNeed <= 0.1f && rng.NextFloat() < sec / math::max(60.0f, 2.0f * s.guardTime))) { o = AntOrder(); guards--; continue; }
                 float dist = math::length(float2((a.cell - w.Ants.NestEntrance).xz()));
                 if (!outside) { o.walk = OrderWalk::Field; o.field = OrderField::Out; }
-                else if (dist > 6.0f) { o.walk = OrderWalk::Point; o.target = w.Ants.NestEntrance; }
+                else if (dist > s.guardFar) { o.walk = OrderWalk::Point; o.target = w.Ants.NestEntrance; }
+                // sie steht neben dem Loch, nicht darin: der Rand gehört denen, die hinein- und hinauswollen
+                else if (dist < s.guardNear) { o.walk = OrderWalk::Away; o.target = w.Ants.NestEntrance; o.wait = 0.0f; }
                 else if (o.wait <= 0.0f) { o.walk = OrderWalk::Wander; if (rng.NextFloat() < 0.3f) o.wait = guardNeed > 0.1f ? rng.NextFloat(3.0f, 12.0f) : rng.NextFloat(20.0f, 90.0f); }
             }
             else if (guards < wanted && free && o.kind == OrderKind::None && a.age >= w.Ants.p.nurseAge && w.Bio[i].ageDays > 40.0f &&
