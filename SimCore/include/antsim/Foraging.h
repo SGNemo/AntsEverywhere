@@ -37,6 +37,7 @@ namespace AntSim
         int item = 0;           // Nummer in Habitat::Items
         byte plant = 0;         // 1 = Läuse am Stängel, sie muss klettern
         byte big = 0;          // große Beute (Grille, Mehlwurm)
+        byte treat = 0;         // frischer Honigtropfen: Finderinnen rufen das Nest wie bei großer Beute
         byte kind = 0;          // Sugar, Protein oder Water
         int drinkers = 0;       // trinken gerade hier
 

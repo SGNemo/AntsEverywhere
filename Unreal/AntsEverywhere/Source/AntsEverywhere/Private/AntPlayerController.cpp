@@ -148,7 +148,13 @@ public:
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Frei fliegen (F)", "Fly freely (F)"), [this] { PC->FlyCamera(); }, [this] { return C() && C()->Mode() == EAntCamMode::Fly; })]
 								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Königin (K)", "Queen (K)"), [this] { PC->RideAnt(true); }, [this] { return T() && T()->IsRidingQueen(); })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Zufällige Ameise (J)", "Random ant (J)"), [this] { PC->RideAnt(false); }, [this] { return T() && T()->IsRiding() && !T()->IsRidingQueen(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Zufällige Ameise (J)", "Random ant (J)"), [this] { PC->RideAnt(false); }, [this] { return T() && T()->IsRiding() && !T()->IsRidingQueen() && !T()->IsWatching(); })]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Königin zuschauen (L)", "Watch the queen (L)"), [this] { PC->WatchCare(1); }, [this] { return T() && T()->Watched() == 1; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Brutpflege zuschauen (B)", "Watch the brood care (B)"), [this] { PC->WatchCare(2); }, [this] { return T() && T()->Watched() == 2; })]
 							]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Duftspuren zeigen (P): blau = Weg, orange = Grabstelle, grün = Futterspur", "Show scent trails (P): blue = path, orange = dig site, green = food trail"),
 								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
@@ -182,7 +188,7 @@ public:
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Zucker auffüllen", "Refill sugar"), TEXT("zucker"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Honigtropfen geben", "Give honey drop"), TEXT("zucker"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Wasser auffüllen", "Refill water"), TEXT("wasser"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Befeuchten", "Moisten"), TEXT("befeuchten"))]
 							]
@@ -376,6 +382,7 @@ void AAntPlayerController::RideAnt(bool bQueen)
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
 	if (bQueen && T->IsRidingQueen()) { LeaveCloseCamera(); return; }
+	if (T->IsWatching()) T->RideBack = 0.f; // nach dem Zuschauen wieder aus ihrer Sicht
 	if (!T->StartRide(bQueen))
 	{
 		LastAction = bQueen ? AE_STR("Gerade ist keine Königin da.", "There is no queen right now.") : AE_STR("Gerade ist keine Ameise da.", "There is no ant right now.");
@@ -393,6 +400,7 @@ void AAntPlayerController::WatchCare(int32 What)
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
+	if (T->Watched() == What) { LeaveCloseCamera(); return; } // noch einmal gedrückt: zurück
 	if (!T->StartWatch(What))
 	{
 		LastAction = AE_STR("Gerade gibt es dort nichts zu sehen.", "There is nothing to see there right now.");
@@ -767,6 +775,8 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::F)) FlyCamera();
 	if (WasInputKeyJustPressed(EKeys::K)) RideAnt(true);
 	if (WasInputKeyJustPressed(EKeys::J)) RideAnt(false);
+	if (WasInputKeyJustPressed(EKeys::L)) WatchCare(1);
+	if (WasInputKeyJustPressed(EKeys::B)) WatchCare(2);
 	const bool bOrbit = C->Mode() == EAntCamMode::Orbit;
 	if (bOrbit && WasInputKeyJustPressed(EKeys::Left)) C->SnapToSide((C->HorizontalSide() + 3) % 4);
 	if (bOrbit && WasInputKeyJustPressed(EKeys::Right)) C->SnapToSide((C->HorizontalSide() + 1) % 4);

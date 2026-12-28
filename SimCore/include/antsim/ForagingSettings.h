@@ -75,6 +75,8 @@ namespace AntSim
         float callRange = 70.0f;        // ... im Umkreis von so vielen mm: sie läuft dazu durch die oberen Kammern (Annahme)
         float layBigPrey = 1.0f;        // ... und so oft legt sie dafür auf dem Heimweg eine Spur, solange wenige an der Beute sitzen (Annahme)
         float callCrowd = 26.0f;        // ... immer weniger, bis so viele an der Beute sitzen (Annahme: rund um eine Grille ist dann kein Platz mehr)
+        float treatGroup = 15.0f;       // frischer Honigtropfen: so viele Wartende ruft eine Heimkehrerin mit hinaus (Annahme), 0 = keine
+        float treatShare = 0.2f;        // ... immer weniger, bis dieser Anteil des Volks dorthin unterwegs ist (mindestens 60 Tiere, Annahme)
         float vainHunt = 0.5f;          // so viel der Jagdlust bleibt nach jeder vergeblichen Jagd (Ravary 2007: Erfolglose gehen immer seltener; Zahl ist Annahme)
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen

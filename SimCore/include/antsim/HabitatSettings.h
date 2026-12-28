@@ -31,6 +31,10 @@ namespace AntSim
         float wetUpper = 0.5f;          // ... mit dieser Feuchte (Feldkapazität: mehr würde nach links unten laufen und dort den Boden fluten)
         float middenX = 0.07f, middenZ = 0.90f;
         // ---- Vorräte
+        // --- Frischer Honigtropfen: Ab und zu gibt der Halter einen (Knopf Zucker oder von selbst). Er ist so süß, dass auch ein sattes Nest dafür ausrückt
+        float treatTime = 420.0f;       // so lange (s) lockt er, dann ist er wieder gewöhnliches Zuckerwasser (Annahme), 0 = aus
+        float treatEvery = 1.5f;        // von selbst alle so viele Kolonietage (Annahme), 0 = nur auf Knopfdruck
+        float treatMolar = 2.0f;        // so süß ist er (mol/l, Honig verdünnt; Annahme)
         float sugarMolar = 1.0f;        // 1 mol/l = 5,6 J je µl
         float sugarVolume = 60.0f;      // µl
         float waterVolume = 350.0f;     // µl
