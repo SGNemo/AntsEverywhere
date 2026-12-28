@@ -892,7 +892,14 @@ namespace AntSim
         HabitatItem& water = Item(HabitatItem::Water);
         HabitatItem& plate = Item(HabitatItem::Protein);
         sugar.endless = water.endless = plate.endless = Item(HabitatItem::Plant).endless = endless;
-        sugar.molar = Settings->sugarMolar;
+        // Frischer Honigtropfen, von selbst nur, wenn zwischen zweien genug Ruhe bleibt (im starken Zeitraffer keiner)
+        treatLeft = math::max(0.0f, treatLeft - dt);
+        if (endless && Settings->treatEvery > 0.0f && days > 0.0 && dt < 1e8f && Settings->treatEvery * dt > 1.5f * Settings->treatTime * (float)days)
+        {
+            treatIn -= (float)days;
+            if (treatIn <= 0.0f) { treatIn = Settings->treatEvery; treatLeft = Settings->treatTime; sugar.amount = sugar.capacity; }
+        }
+        sugar.molar = treatLeft > 0.0f ? Settings->treatMolar : Settings->sugarMolar;
         if (endless)
         {
             // fällt sichtbar, wird aber lange vor "leer" nachgefüllt
@@ -1040,7 +1047,8 @@ namespace AntSim
             case KeeperAction::Sugar:
             {
                 HabitatItem& it = Item(HabitatItem::SugarWater);
-                if (value < 0.0f) { it.amount = 0.0f; endless = false; } else it.amount = it.capacity;
+                if (value < 0.0f) { it.amount = 0.0f; endless = false; treatLeft = 0.0f; }
+                else { it.amount = it.capacity; treatLeft = Settings->treatTime; treatIn = math::max(treatIn, 0.7f * Settings->treatEvery); }
                 break;
             }
             case KeeperAction::Insect:

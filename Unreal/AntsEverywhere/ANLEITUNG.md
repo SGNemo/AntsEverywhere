@@ -143,7 +143,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.anstecken`, `ant.terrarium 1`…`3` | zweites Terrarium anstecken; Kamera auf das erste, zweite oder beide |
 | `ant.sprache de`, `ant.sprache en` | Sprache der sichtbaren Texte (auch im Startmenü und in den Einstellungen, beim Start `-Sprache=en`) |
 | `ant.keeper` | Liste aller Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
-| `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Auffüllen, gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |
+| `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Frischer Honigtropfen (lockt das Nest rund 7 Minuten, kommt auch etwa alle 20 Minuten von selbst), gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |
 | `ant.keeper insekt 0` / `1` / `2` / `3` | Fruchtfliege, Mehlwurm-Stück, kleine Grille, tote Grille (springt nicht weg) |
 | `ant.keeper heizen 28` / `raum 24.5` | Wärmeseite unter der Lampe (0 = aus), Raum am Tag in °C |
 | `ant.keeper licht 0` … `3` | Licht Auto, an, aus, rot |
