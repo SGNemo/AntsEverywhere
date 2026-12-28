@@ -226,7 +226,7 @@ namespace AntSim
         float moundBoost = 2.0f;            // lieber dort ablegen, wo schon Körner liegen
         float dumpSide = 0.4f;            // Aushub liegt eher auf einer Seite des Eingangs (0 = rundherum gleich)
         float entranceAvoid = 3.0f;         // nicht direkt auf dem Eingang ablegen
-        float entranceClear = 10.0f;        // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
+        float entranceClear = 5.0f;         // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
         float entranceWide = 2.0f;          // ein neuer Nebeneingang wird oben mit diesem Halbmesser (mm) aufgeweitet, 0 = so eng wie der Gang (Annahme, L. niger ist rund 1 mm breit, Löcher meist 3 bis 5 mm)
         float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
         float maxCarryTime = 300.0f;        // danach wird das Korn irgendwo abgelegt
