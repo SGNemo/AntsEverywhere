@@ -209,6 +209,8 @@ namespace Deko
 				q.yaw = yaw; q.scale = gross; q.tint = ton; q.height = 1000.0f; q.column = -1;
 				out.inst.push_back(q);
 			};
+			/// Neigt das zuletzt gesetzte Teil weiter: hoch = Höhe der Hochachse gegen die Strecke nach außen, unter 0 hängt es
+			auto Kippen = [&](float hoch) { float3& u = out.inst.back().up; const float l = std::sqrt(u.x * u.x + u.z * u.z); u = m::normalize(float3(u.x, hoch * l, u.z)); };
 			/// Flach auf der Wand: Die Hochachse zeigt aus der Fläche heraus, w = Ort mit Versatz
 			auto Auflegen = [&](int mesh, float x, float t, float hoch, float gross, float yaw, float ton)
 			{
@@ -250,6 +252,30 @@ namespace Deko
 				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
 				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
 			}
+			// Überhängende Soden: Alle paar Zentimeter ist die Erde unter der Grasnarbe weggebrochen. Dort hängen Horste, Moos und ein Wurzelbart
+			// über die Kante herunter, dazwischen bleibt sie kurz. Höchstens rund 3 cm tief, der Bau darunter bleibt frei
+			for (int k = (int)std::ceil(x0 / 3.1f); (float)k * 3.1f < x1; k++)
+			{
+				Zufall z = Los(k, 6 + 8 * seite);
+				z.Next();
+				const float mitte = (float)k * 3.1f + 2.4f * (z.Next() - 0.5f), breit = 0.45f + 1.25f * z.Next(), wucht = z.Next();
+				if (wucht < 0.30f) continue;
+				const int n = (int)(breit * (24.0f + 22.0f * wucht));
+				for (int q = 0; q < n; q++)
+				{
+					const float r = 2.0f * z.Next() - 1.0f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), x = mitte + breit * r * std::fabs(r) * 0.5f + 0.5f * breit * r;
+					const float voll = 1.0f - 0.6f * std::fabs(r);          // in der Mitte am längsten
+					if (x < x0 + 0.1f || x > x1 - 0.1f) continue;
+					const size_t i = Suche(x);
+					if (!Fest(i, 0.15f)) continue;
+					const float t = 0.70f * b * b * (0.4f + 0.6f * voll), vor = Vor(BildOrt(seite, x), t), ueber = Ueberhang(BildOrt(seite, x)), dreh = 2.0f * Pi * d;
+					Setzen(a < 0.16f ? HalmA + (int)(e * 4.999f) : GrasA + (int)(e * 7.999f), x, t, vor + 0.10f * c1, (0.70f + 0.60f * wucht) * (0.55f + 0.65f * c1) * voll, 1.0f, 0.7f * (e - 0.5f), dreh, 0.15f + 0.8f * c1);
+					// Schweres Gras fällt über die Kante. Nie genau waagerecht, von vorn sähe der Horst sonst aus wie ein Stern
+					Kippen(b < 0.45f ? 1.3f - 1.6f * b : -0.6f - 2.6f * b);
+					if (q % 3 == 0) Setzen(MoosA + (int)(c1 * 3.999f), x, t, vor + 0.02f, (0.34f + 0.42f * a) * voll, 0.6f + 2.4f * b, 0.5f * (d - 0.5f), dreh, a);
+					if (q % 6 == 1 && Fest(i, 1.2f)) Setzen(WurzelA + (int)(b * 3.999f), x, 0.20f + 0.5f * c1, 0.10f + 0.9f * ueber, (0.9f + 1.0f * wucht) * voll, 0.10f * (a - 0.3f), 0.25f * (d - 0.5f), Aussen(x) + 1.0f * (e - 0.5f), a);
+				}
+			}
 			// Abbruchkante aus Krümeln: Häufchen dicht an dicht im Humus, darunter dünnen sie aus. Weit draußen genügen weniger
 			for (int k = (int)std::ceil(x0 / 0.05f); (float)k * 0.05f < x1; k++)
 			{
@@ -257,10 +283,13 @@ namespace Deko
 				z.Next();
 				const float x = (float)k * 0.05f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
 				if (z.Next() < 0.7f * Weich(4.0f, 20.0f, m::max(-x, x - 20.0f))) continue;
-				const float tief = 3.0f + 1.2f * AntSim::noise::cnoise(float2(BildOrt(seite, x) * 0.21f, 55.0f));
+				const float bild = BildOrt(seite, x);
+				// Der Humus ist mal zwei Finger dick, mal kaum da, und reicht in alten Wurzelgängen als dunkle Zunge tiefer
+				const float zunge = m::saturate(AntSim::noise::cnoise(float2(bild * 0.55f, 91.0f)) * 2.6f - 0.9f);
+				const float tief = m::max(1.0f, 2.7f + 2.6f * AntSim::noise::cnoise(float2(bild * 0.17f, 55.0f))) + 3.2f * zunge;
 				const float t = e < 0.86f ? 0.04f + tief * std::pow(a, 1.35f) : 3.0f + 14.0f * a * a;
 				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
-				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, t > 1.6f + 1.2f * b ? Ton(BildOrt(seite, x), t, 0.86f + 0.22f * c1) : 0.35f * c1);
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, t > 0.45f * tief + 1.2f * b ? Ton(BildOrt(seite, x), t, 0.86f + 0.22f * c1) : 0.35f * c1);
 			}
 			// Krümel über die ganze Tiefe, vor allem an schrägen Flanken: Dort liegt das Foto schief und sah von der Seite aus wie Schlieren
 			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
@@ -332,6 +361,15 @@ namespace Deko
 				// Jede fünfte ist eine alte Baumwurzel: dick und tief hinunter, sonst endet alles Leben unter der Grasnarbe
 				if (c1 < 0.20f) Strang(Strang, z, x, 0.4f + a, 5.0f * (c1 - 0.1f), 0.11f + 0.07f * d, 9.0f + 7.0f * a, ab > 8.0f ? 1 : 2);
 				else Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
+			}
+			// Auch tiefer kommen Wurzeln aus der Erde und verzweigen sich, nicht nur unter der Grasnarbe
+			for (int k = (int)std::ceil(x0 / 6.0f); (float)k * 6.0f < x1; k++)
+			{
+				Zufall z = Los(k, 7 + 8 * seite);
+				z.Next();
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = ((float)k + 0.8f * (b - 0.5f)) * 6.0f;
+				if (d < 0.25f || m::max(-x, x - 20.0f) > 8.0f || x < x0 + 0.2f || x > x1 - 0.2f) continue;
+				Strang(Strang, z, x, 2.8f + 10.0f * a, 2.2f * (c1 - 0.5f), 0.055f + 0.055f * d * d, 5.0f + 6.0f * z.Next(), 1);
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
 			for (int k = (int)std::ceil(x0 / 0.30f); (float)k * 0.30f < x1; k++)
