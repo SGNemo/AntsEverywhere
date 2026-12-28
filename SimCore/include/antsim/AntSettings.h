@@ -153,7 +153,7 @@ namespace AntSim
         float deepFirstUntil = 60.0f;     // ... Tiefe in mm, danach bauen auch sie Kammern wie alle anderen (Annahme)
         float deepFocus = 2.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float sideFocus = 0.0f;           // ... aber Seitengänge weiter oben wachsen immer mindestens so stark mit, und zwar flach (Neigung slope). Echte Nester sind breit und verzweigt (Leckie 2025, Zenodo 15353580: 57 % der Ganglänge flacher als 15 Grad); Stärke ist Annahme, 0 = aus
-        float galleryGo = 0.97f;          // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
+        float galleryGo = 1.0f;           // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
         float galleryStart = 0.1f;       // ... und so oft (je gegrabener Zelle im Gang) beginnt eine neue am Schacht (Annahme)
         float galleryFrom = 25.0f;        // ... ab dieser Nesttiefe (mm) wächst das Nest nur noch über Galerien und Kammern, vorher als Schacht (Annahme)
         float galleryFromCrowd = 60.0f;   // ... ab 1000 Tieren erst ab dieser Tiefe (mm), dazwischen gleitend: sonst fehlen in Echtzeit die Sammlerinnen (Test 17)
