@@ -39,6 +39,15 @@ namespace Deko
 			return (float)s;
 		}
 
+		/// Dunkler Humus als feste Farbe: Die gemischten Töne der Krümel leuchteten an der Kante in der Sonne hellbraun (PC-Lauf 5)
+		float Humus(float hell)
+		{
+			const float q[3] = { 23.5f, 20.5f, 16.0f };
+			int s = 4;
+			for (int k = 0; k < 3; k++) s += m::clamp((int)(q[k] * hell + 0.5f), 0, 127) << (7 * k);
+			return (float)s;
+		}
+
 		/// Höhe des Scans (cm über der tiefsten Stelle); x läuft um, t = Tiefe unter der Oberfläche
 		float ScanHoehe(float x, float t)
 		{
@@ -256,7 +265,7 @@ namespace Deko
 			// über die Kante herunter, dazwischen bleibt sie kurz. Höchstens rund 3 cm tief, der Bau darunter bleibt frei
 			for (int k = (int)std::ceil(x0 / 3.1f); (float)k * 3.1f < x1; k++)
 			{
-				Zufall z = Los(k, 6 + 8 * seite);
+				Zufall z = Los(k, 40 + seite);
 				z.Next();
 				const float mitte = (float)k * 3.1f + 2.4f * (z.Next() - 0.5f), breit = 0.45f + 1.25f * z.Next(), wucht = z.Next();
 				if (wucht < 0.30f) continue;
@@ -289,7 +298,16 @@ namespace Deko
 				const float tief = m::max(1.0f, 2.7f + 2.6f * AntSim::noise::cnoise(float2(bild * 0.17f, 55.0f))) + 3.2f * zunge;
 				const float t = e < 0.86f ? 0.04f + tief * std::pow(a, 1.35f) : 3.0f + 14.0f * a * a;
 				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
-				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, t > 0.45f * tief + 1.2f * b ? Ton(BildOrt(seite, x), t, 0.86f + 0.22f * c1) : 0.35f * c1);
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, t > 0.45f * tief + 1.2f * b ? Ton(BildOrt(seite, x), t, 0.86f + 0.22f * c1) : Humus(0.80f + 0.45f * c1));
+			}
+			// Die Rundung der Narbe selbst liegt lückenlos voll: Dort zieht sich das Foto zu glatten Platten (PC-Lauf 5, 55b)
+			for (int k = (int)std::ceil(x0 / 0.03f); (float)k * 0.03f < x1; k++)
+			{
+				Zufall z = Los(k, 44 + seite);
+				z.Next();
+				const float x = (float)k * 0.03f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), t = 0.02f + 1.25f * a;
+				if (z.Next() < 0.75f * Weich(2.0f, 12.0f, m::max(-x, x - 20.0f)) || !Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.015f, 0.55f + 0.50f * c1, 2.0f * Pi * d, Humus(0.75f + 0.50f * c1));
 			}
 			// Krümel über die ganze Tiefe, vor allem an schrägen Flanken: Dort liegt das Foto schief und sah von der Seite aus wie Schlieren
 			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
@@ -304,16 +322,18 @@ namespace Deko
 			}
 			// Gebrochene Erde aus echten Brocken und Steinchen über gut die Hälfte der Wand. Von der Seite gesehen (Blick auf die Ecke) drängen
 			// sich im flachen Foto alle Steine zu senkrechten Strichen zusammen, Körper nicht
-			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
+			for (int k = (int)std::ceil(x0 / 0.036f); (float)k * 0.036f < x1; k++)
 			{
 				Zufall z = Los(k, 6 + 8 * seite);
 				z.Next();
-				const float x = (float)k * 0.045f + 0.4f * (z.Next() - 0.5f), a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
+				const float x = (float)k * 0.036f + 0.4f * (z.Next() - 0.5f), a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
 				if (x < x0 + 0.1f || x > x1 - 0.1f || z.Next() < 0.65f * Weich(9.0f, 28.0f, m::max(-x, x - 20.0f))) continue;
 				const float t = 1.9f + 20.5f * a, w = BildOrt(seite, x), dicht = 0.86f + 0.80f * AntSim::noise::cnoise(float2(w * 0.23f, t * 0.31f + 40.0f));
 				// Im Foto stoßen hier zwei Aufnahmen fast gerade aneinander, das sah aus wie eine Naht
 				const float naht = m::max(0.0f, 1.0f - std::fabs(w - 64.0f * std::floor(w / 64.0f) - 29.65f) / 0.9f) * Weich(4.2f, 4.9f, t) * Weich(8.8f, 7.8f, t);
-				if (e > dicht + 1.5f * naht || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.8f) || !Fest(Suche(x), t - 0.8f) || !Fest(Suche(x + 0.8f), t) || !Fest(Suche(x - 0.8f), t)) continue;
+				// An schrägen Flanken liegt das Foto am schiefsten, dort immer
+				const float flanke = std::fabs(Vor(w + 0.4f, t) - Vor(w - 0.4f, t)) * 1.25f;
+				if (e > dicht + 1.5f * naht + 0.7f * Weich(0.35f, 0.9f, flanke) || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.8f) || !Fest(Suche(x), t - 0.8f) || !Fest(Suche(x + 0.8f), t) || !Fest(Suche(x - 0.8f), t)) continue;
 				Auflegen(ErdstueckA + (int)(b * 3.999f), x, t, -0.015f - 0.035f * d, 0.60f + 0.70f * c1, 2.0f * Pi * d, Ton(w, t, 0.90f + 0.20f * b));
 			}
 			// Einzelne kräftige Wurzeln: Glied an Glied der Wand nach, gut zur Hälfte in der Erde. Mal tauchen sie ganz ein, zur Spitze werden sie dünn
@@ -370,6 +390,17 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = ((float)k + 0.8f * (b - 0.5f)) * 6.0f;
 				if (d < 0.25f || m::max(-x, x - 20.0f) > 8.0f || x < x0 + 0.2f || x > x1 - 0.2f) continue;
 				Strang(Strang, z, x, 2.8f + 10.0f * a, 2.2f * (c1 - 0.5f), 0.055f + 0.055f * d * d, 5.0f + 6.0f * z.Next(), 1);
+			}
+			// Die auffällige Mulde im Bild (Ort 27 bis 34, Tiefe 10 bis 13) zeigen hinten und links beide. Links liegt dort ein Feldstein davor
+			if (seite == UmlandLinks)
+			{
+				const float ort[4][5] = { { 29.0f, 10.3f, 1.45f, 0.0f, 0.2f }, { 32.4f, 11.3f, 0.85f, 2.0f, 2.1f }, { 26.2f, 12.4f, 0.70f, 3.0f, 4.0f }, { 30.9f, 12.9f, 0.40f, 1.0f, 5.2f } };
+				for (const auto& o : ort)
+				{
+					const float x = 51.0f - o[0];
+					if (x < x0 + 1.5f || x > x1 - 1.5f || !Fest(Suche(x), o[1]) || !Fest(Suche(x), o[1] + o[2]) || !Fest(Suche(x), o[1] - o[2])) continue;
+					Setzen(FelsI + (int)o[3], x, o[1], Vor(o[0], o[1]) - 0.30f * o[2], o[2], 1.0f, 0.5f - 0.1f * o[4], o[4], 0.3f);
+				}
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
 			for (int k = (int)std::ceil(x0 / 0.30f); (float)k * 0.30f < x1; k++)
