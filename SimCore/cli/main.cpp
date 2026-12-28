@@ -66,6 +66,7 @@ namespace
         uint seed = 1;
         long long ticks = 1000, every = 100;
         double hours = 1.0;
+        double days = 365.0, saveDays = 5.0, attachDay = -1.0; // antsim dauerlauf
         std::string file, out;
         std::vector<std::pair<std::string, std::string>> sets;
     };
@@ -96,6 +97,9 @@ namespace
             else if (a == "--ticks") o.ticks = std::atoll(next());
             else if (a == "--every") o.every = std::atoll(next());
             else if (a == "--hours") o.hours = std::atof(next());
+            else if (a == "--tage") o.days = std::atof(next());
+            else if (a == "--speichern") o.saveDays = std::atof(next());
+            else if (a == "--anstecken") o.attachDay = std::atof(next());
             else if (a == "--minutes") o.hours = std::atof(next()) / 60.0;
             else if (a == "--datei") o.file = next();
             else if (a == "--out") o.out = next();
@@ -852,13 +856,14 @@ int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::Motion
 int FlowCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/fluss.cpp
 int SaveCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, double hours, const std::string& file, const std::string& out); // cli/spielstand.cpp
 int StressCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, int rounds); // cli/belastung.cpp
+int LongCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, double days, double every, double attach, const std::string& out); // cli/dauerlauf.cpp
 int StartCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed); // cli/start.cpp
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|bach|jahr|start|spielstand|belastung|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|bach|jahr|start|spielstand|belastung|dauerlauf|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -889,6 +894,7 @@ int main(int argc, char** argv)
     else if (cmd == "rund") { Settings s; s.soil.roundGlass = true; rc = !MakeSettings(o, s) ? 2 : RoundCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "spielstand") { Settings s; rc = !MakeSettings(o, s) ? 2 : SaveCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.file, o.out); }
     else if (cmd == "belastung") { Settings s; rc = !MakeSettings(o, s) ? 2 : StressCommand(s.soil, s.ants, s.motion, o.seed, o.rounds); }
+    else if (cmd == "dauerlauf") { Settings s; rc = !MakeSettings(o, s) ? 2 : LongCommand(s.soil, s.ants, s.motion, o.seed, o.days, o.saveDays, o.attachDay, o.out); }
     else if (cmd == "start") { Settings s; rc = !MakeSettings(o, s) ? 2 : StartCommand(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
