@@ -1348,6 +1348,9 @@ namespace AntSim
                 want = 0.2f + (want - 0.2f) * (1.0f - math::saturate(energy / (0.25f * fs.restPower * (float)n)));
             }
         }
+        // In der Winterruhe frisst niemand: Sie leben vom eigenen Fett, das Eiweiß im Kropf ist kein Futter. Sonst zählte der Kropf, der
+        // bis zur Mitte des Winters leer wird, als reine Eiweißkost, und drei Viertel des Volks starben daran.
+        if (Hibernating) want = 0.2f;
         DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
     }
