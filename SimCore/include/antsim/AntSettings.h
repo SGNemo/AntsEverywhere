@@ -153,7 +153,7 @@ namespace AntSim
         float deepFirstUntil = 60.0f;     // ... Tiefe in mm, danach bauen auch sie Kammern wie alle anderen (Annahme)
         float deepFocus = 2.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float sideFocus = 0.0f;           // ... aber Seitengänge weiter oben wachsen immer mindestens so stark mit, und zwar flach (Neigung slope). Echte Nester sind breit und verzweigt (Leckie 2025, Zenodo 15353580: 57 % der Ganglänge flacher als 15 Grad); Stärke ist Annahme, 0 = aus
-        float galleryGo = 0.97f;          // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
+        float galleryGo = 1.0f;           // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
         float galleryStart = 0.1f;       // ... und so oft (je gegrabener Zelle im Gang) beginnt eine neue am Schacht (Annahme)
         float galleryFrom = 25.0f;        // ... ab dieser Nesttiefe (mm) wächst das Nest nur noch über Galerien und Kammern, vorher als Schacht (Annahme)
         float galleryFromCrowd = 60.0f;   // ... ab 1000 Tieren erst ab dieser Tiefe (mm), dazwischen gleitend: sonst fehlen in Echtzeit die Sammlerinnen (Test 17)
@@ -182,8 +182,11 @@ namespace AntSim
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
+        float nestSizeVaries = 0.3f;     // so stark unterscheidet sich ab dem dritten Tag, wie viel gleich große Kolonien graben (Leckie 2025: gleich große Kolonien, sehr verschiedene Nester; das Maß ist eine Annahme), 0 = alle gleich
+        float nestDoorsVary = 0.4f;      // ... und wie viele Eingänge sie anlegen (Annahme), 0 = alle gleich
         float chamberRadiusMin = 5.5f;      // halbe Länge einer Kammer in mm: von ...
         float chamberRadiusMax = 10.0f;     // ... bis (selten auch 50 % größer)
+        float chamberMain = 11.5f;        // ... halbe Länge der einen Hauptkammer, die jedes Nest einmal hat (rund 25 bis 30 mm lang, Studien-Doc: eine große neben vielen kleinen), 0 = keine
         float chamberHeight = 4.0f;       // halbe Höhe in mm → ca. 5 bis 8 mm hoch (flach wie bei echten Lasius-Nestern)
         float shaftBook = 1.0f;            // im Zeitraffer nimmt eine Gräberin am tiefsten Ende so oft auch die Zelle darunter mit (Annahme), 0 = aus
         float shaftHold = 0.003f;           // Schacht tief genug: am tiefsten Ende wird nur noch so viel weitergegraben, bis die Kammern dort fertig sind (Annahme), 1 = aus
@@ -226,7 +229,8 @@ namespace AntSim
         float moundBoost = 2.0f;            // lieber dort ablegen, wo schon Körner liegen
         float dumpSide = 0.4f;            // Aushub liegt eher auf einer Seite des Eingangs (0 = rundherum gleich)
         float entranceAvoid = 3.0f;         // nicht direkt auf dem Eingang ablegen
-        float entranceClear = 10.0f;        // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
+        float entranceClear = 5.0f;         // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
+        float entranceWide = 2.0f;          // ein neuer Nebeneingang wird oben mit diesem Halbmesser (mm) aufgeweitet, 0 = so eng wie der Gang (Annahme, L. niger ist rund 1 mm breit, Löcher meist 3 bis 5 mm)
         float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
         float maxCarryTime = 300.0f;        // danach wird das Korn irgendwo abgelegt
         float trappedDrop = 20.0f;          // eingeschlossene Trägerin legt ihr Korn nach so vielen s ab und gräbt sich frei
@@ -280,14 +284,14 @@ namespace AntSim
         byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, deepBranch = 0.0f, wallBoost = 0.0f;
-        float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
+        float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, entranceWide = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
         int minSurfaceSteps = 0;
         float tunnelWidth = 0.0f, tunnelSizeWidth = 0.0f, tunnelWidthSpread = 0.0f;
         float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, homeStraight = 0.0f, dumpStraight = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
-        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, chamberReach = 0.0f, chamberSide = 0.0f, chamberStart = 0.0f, shaftHold = 1.0f, branchHold = 1.0f, shaftBook = 0.0f, chamberBook = 1.0f, tunnelBook = 1.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberLow = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberMain = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, chamberReach = 0.0f, chamberSide = 0.0f, chamberStart = 0.0f, shaftHold = 1.0f, branchHold = 1.0f, shaftBook = 0.0f, chamberBook = 1.0f, tunnelBook = 1.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberLow = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
         float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
@@ -312,7 +316,7 @@ namespace AntSim
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.deepBranch = s->deepBranch; r.wallBoost = s->wallBoost;
             r.dropChance = s->dropChance; r.moundBoost = s->moundBoost; r.dumpSide = s->dumpSide;
-            r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.clearDig = s->clearDig;
+            r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.entranceWide = s->entranceWide; r.clearDig = s->clearDig;
             r.maxCarryTime = s->maxCarryTime; r.trappedDrop = s->trappedDrop; r.minSurfaceSteps = s->minSurfaceSteps;
             r.persistence = s->persistence; r.surfacePersistence = s->surfacePersistence; r.upBias = s->upBias;
             r.homeBias = s->homeBias; r.homeStraight = s->homeStraight; r.dumpStraight = s->dumpStraight; r.downBias = s->downBias; r.trailFollow = s->trailFollow; r.digFollow = s->digFollow;
@@ -321,7 +325,7 @@ namespace AntSim
             r.buildDeposit = s->buildDeposit; r.buildBoost = s->buildBoost; r.buildFollow = s->buildFollow;
             r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
             r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
-            r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
+            r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax; r.chamberMain = s->chamberMain;
             r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.tunnelBook = s->tunnelBook; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.chamberReach = s->chamberReach; r.chamberSide = s->chamberSide; r.chamberStart = s->chamberStart; r.shaftHold = s->shaftHold; r.branchHold = s->branchHold; r.shaftBook = s->shaftBook; r.chamberBook = (float)s->chamberBook; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth; r.chamberLow = s->chamberLow;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
             r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;

@@ -1426,6 +1426,9 @@ namespace AntSim
             if (math::length(d) < p.chamberSpacing) return;
         }
         if (free < 0) return;
+        bool main = p.chamberMain > 0.0f && have >= 2; // steht das Netz, bekommt jedes Nest eine große Hauptkammer
+        for (int k = 0; main && k < chambers.Length(); k++)
+            main = chambers[k].w <= 0.0f || math::max(shapes[k].x, shapes[k].z) < 0.9f * p.chamberMain;
 
         // Jede Kammer anders: meist mittelgroß, manchmal groß, tiefer etwas kleiner; verschieden hoch (4–8 mm)
         // und meist länglich (echte Kammern: bauchig bis langgezogen, García Ibarra 2023, Lasius neoniger).
@@ -1434,6 +1437,7 @@ namespace AntSim
         if (rng.NextFloat() < 0.2f) r *= 1.5f;
         float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
         r *= ChamberUtil::DepthScale(depth / soil);
+        if (main) r = math::max(r, p.chamberMain);
         // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
         float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.8f, 4.2f);
         float3 center = float3(dug);

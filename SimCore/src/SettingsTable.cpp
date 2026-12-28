@@ -171,8 +171,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestSizeVaries") { ants.nestSizeVaries = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestDoorsVary") { ants.nestDoorsVary = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberMain") { ants.chamberMain = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
@@ -213,6 +216,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.dumpSide") { ants.dumpSide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.entranceAvoid") { ants.entranceAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.entranceClear") { ants.entranceClear = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.entranceWide") { ants.entranceWide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.clearDig") { ants.clearDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.maxCarryTime") { ants.maxCarryTime = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.trappedDrop") { ants.trappedDrop = (float)std::atof(v.c_str()); return true; }
@@ -976,8 +980,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestSizeVaries") { ants.nestSizeVaries = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestDoorsVary") { ants.nestDoorsVary = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberMain") { ants.chamberMain = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
     if (k == "shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
@@ -1018,6 +1025,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "dumpSide") { ants.dumpSide = (float)std::atof(v.c_str()); return true; }
     if (k == "entranceAvoid") { ants.entranceAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "entranceClear") { ants.entranceClear = (float)std::atof(v.c_str()); return true; }
+    if (k == "entranceWide") { ants.entranceWide = (float)std::atof(v.c_str()); return true; }
     if (k == "clearDig") { ants.clearDig = (float)std::atof(v.c_str()); return true; }
     if (k == "maxCarryTime") { ants.maxCarryTime = (float)std::atof(v.c_str()); return true; }
     if (k == "trappedDrop") { ants.trappedDrop = (float)std::atof(v.c_str()); return true; }
@@ -1781,8 +1789,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "ants.deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
+    if (k == "ants.nestSizeVaries") { std::snprintf(b, sizeof b, "%g", (double)ants.nestSizeVaries); out = b; return true; }
+    if (k == "ants.nestDoorsVary") { std::snprintf(b, sizeof b, "%g", (double)ants.nestDoorsVary); out = b; return true; }
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "ants.chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
+    if (k == "ants.chamberMain") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMain); out = b; return true; }
     if (k == "ants.chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
     if (k == "ants.shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
     if (k == "ants.shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
@@ -1823,6 +1834,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
     if (k == "ants.entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
     if (k == "ants.entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "ants.entranceWide") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceWide); out = b; return true; }
     if (k == "ants.clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
     if (k == "ants.maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
     if (k == "ants.trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
@@ -2586,8 +2598,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
+    if (k == "nestSizeVaries") { std::snprintf(b, sizeof b, "%g", (double)ants.nestSizeVaries); out = b; return true; }
+    if (k == "nestDoorsVary") { std::snprintf(b, sizeof b, "%g", (double)ants.nestDoorsVary); out = b; return true; }
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
+    if (k == "chamberMain") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMain); out = b; return true; }
     if (k == "chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
     if (k == "shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
     if (k == "shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
@@ -2628,6 +2643,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
     if (k == "entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
     if (k == "entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "entranceWide") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceWide); out = b; return true; }
     if (k == "clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
     if (k == "maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
     if (k == "trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
@@ -3391,8 +3407,11 @@ std::vector<std::string> SettingNames()
         "ants.entranceApart",
         "ants.deepCrowd",
         "ants.deepSlope",
+        "ants.nestSizeVaries",
+        "ants.nestDoorsVary",
         "ants.chamberRadiusMin",
         "ants.chamberRadiusMax",
+        "ants.chamberMain",
         "ants.chamberHeight",
         "ants.shaftBook",
         "ants.shaftHold",
@@ -3433,6 +3452,7 @@ std::vector<std::string> SettingNames()
         "ants.dumpSide",
         "ants.entranceAvoid",
         "ants.entranceClear",
+        "ants.entranceWide",
         "ants.clearDig",
         "ants.maxCarryTime",
         "ants.trappedDrop",
@@ -4204,8 +4224,11 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "entranceApart = " "%g" "\n", (double)ants.entranceApart); r += b;
     std::snprintf(b, sizeof b, "deepCrowd = " "%g" "\n", (double)ants.deepCrowd); r += b;
     std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
+    std::snprintf(b, sizeof b, "nestSizeVaries = " "%g" "\n", (double)ants.nestSizeVaries); r += b;
+    std::snprintf(b, sizeof b, "nestDoorsVary = " "%g" "\n", (double)ants.nestDoorsVary); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax); r += b;
+    std::snprintf(b, sizeof b, "chamberMain = " "%g" "\n", (double)ants.chamberMain); r += b;
     std::snprintf(b, sizeof b, "chamberHeight = " "%g" "\n", (double)ants.chamberHeight); r += b;
     std::snprintf(b, sizeof b, "shaftBook = " "%g" "\n", (double)ants.shaftBook); r += b;
     std::snprintf(b, sizeof b, "shaftHold = " "%g" "\n", (double)ants.shaftHold); r += b;
@@ -4246,6 +4269,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "dumpSide = " "%g" "\n", (double)ants.dumpSide); r += b;
     std::snprintf(b, sizeof b, "entranceAvoid = " "%g" "\n", (double)ants.entranceAvoid); r += b;
     std::snprintf(b, sizeof b, "entranceClear = " "%g" "\n", (double)ants.entranceClear); r += b;
+    std::snprintf(b, sizeof b, "entranceWide = " "%g" "\n", (double)ants.entranceWide); r += b;
     std::snprintf(b, sizeof b, "clearDig = " "%g" "\n", (double)ants.clearDig); r += b;
     std::snprintf(b, sizeof b, "maxCarryTime = " "%g" "\n", (double)ants.maxCarryTime); r += b;
     std::snprintf(b, sizeof b, "trappedDrop = " "%g" "\n", (double)ants.trappedDrop); r += b;
