@@ -1520,7 +1520,7 @@ namespace AntSim
     void AntMotion::AssignRim(const AntSystem* colony)
     {
         const int n = colony->Ants.Length();
-        if (rimSlot.Length() != n) { rimSlot = NativeArray<float4>(n); rimUsed.clear(); }
+        if (rimSlot.Length() != n) { if (rimSlot.IsCreated()) rimSlot.Dispose(); rimSlot = NativeArray<float4>(n); rimUsed.clear(); }
         for (int i : rimUsed) rimSlot[i] = float4::zero();
         rimUsed.clear();
         if (colony->World == nullptr || !colony->World->Habitat.On || Food.Food.Length() != n) return;
@@ -1797,6 +1797,8 @@ namespace AntSim
     {
         if (Gait.IsCreated()) Gait.Dispose();
         if (Speed.IsCreated()) Speed.Dispose();
+        if (rimSlot.IsCreated()) rimSlot.Dispose();
+        rimUsed.clear();
         if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
         DisposeTraffic();
         if (Bodies.IsCreated()) Bodies.Dispose();
