@@ -193,9 +193,10 @@ limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
 float3 zange = lerp(float3(0.0056, 0.0034, 0.0024), float3(0.0135, 0.0062, 0.0037), smoothstep(0.05, 0.55, LP.x)); // nach PC-Runde 23: im hellen Spiellicht stand sonst eine rote Lippe unter dem Kopf
 zange = lerp(zange, float3(0.0030, 0.0018, 0.0014), max(0.8 * smoothstep(0.55, 0.85, LP.x), 0.95 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.62, 1.00, gross) * (1.0 + 0.4 * Fr);
-// feine Längsriefen und Flecken: ohne sie wirken die Kiefer im Spiel wie glattes Plastik
-float riefe = sin(LP.y * 150.0 + LP.x * 22.0 + 2.4 * sin(LP.x * 9.0 + LP.y * 13.0) + gross * 5.0);
-zange *= 1.0 + 0.04 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0.5);
+// Längsriefen und Flecken wie auf Makrofotos: ohne sie wirken die Kiefer im Spiel wie eine glatte Lippe
+float rw = LP.y * 90.0 + 5.0 * LP.x * LP.x + 1.1 * sin(LP.x * 9.0 + LP.y * 13.0) + gross * 2.0;
+float riefe = 0.65 * sin(rw) + 0.35 * sin(rw * 2.3 + 1.7 * sin(LP.x * 14.0)), riss = smoothstep(0.35, 0.95, riefe) * saturate(1.6 - px / 0.0014);
+zange *= 1.0 - 0.32 * riss + 0.55 * (bueschel - 0.5);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein) * lerp(float3(0.82, 0.80, 0.78), float3(1.22, 1.16, 1.08), frac(D2 * 5.13 + 0.37)); // jedes Tier etwas heller oder dunkler
 c *= 1.0 - 0.75 * fuge;
