@@ -1860,6 +1860,7 @@ void AAntTerrarium::StopRide()
 	if (PhotoAnt >= 0) { PhotoAnt = -1; CutDepth = CutBeforeRide; }
 	if (RideAnt < 0) return;
 	RideAnt = -1;
+	if (WatchWhat != 0) RideBack = 0.f; // der Abstand gilt nur fürs Zuschauen
 	WatchWhat = 0;
 	CutDepth = CutBeforeRide;
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
