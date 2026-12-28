@@ -58,6 +58,10 @@ speichern, laden, vorspulen) und prüft danach, ob die Welt noch stimmt. Falsche
 `-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g1" -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF`
 `-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"` (mit -O2 braucht eine Datei viele Minuten).
 
+`SimCore/build/antsim dauerlauf [--small] [--seed N] [--tage 365] [--speichern 5] [--anstecken TAG] [--out X.antsave]` rechnet eine
+Kolonie ein ganzes Jahr, doppelt: einmal am Stück, einmal alle paar Tage gespeichert und neu geladen. Beide müssen bitgleich bleiben.
+Prüft dazu jeden Kolonietag Zustand, Sandbilanz und ungültige Zahlen. Dauert Stunden, je Kern ein Lauf (`taskset -c N`).
+
 Im Spiel: `Private/AntSave` (Dateien, eine je Kolonie mit Sicherung, in `%LOCALAPPDATA%/AntsEverywhere/Kolonien`) und
 `AAntTerrarium::SaveColony`/`LoadColony` (alle 5 Minuten, vor Neustart, beim Beenden). Konsole: `ant.speichern`, `ant.laden`.
 Eigene Angaben des Spiels (Kamera, Schalter) gehören in `SaveInfo::extra`, nie fertige Texte (Sprache kann wechseln).
