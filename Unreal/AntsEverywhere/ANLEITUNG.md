@@ -58,6 +58,7 @@ Zurück zum Startmenü geht es im Bedienfeld unter **Neustart**.
 | Zoomen | Mausrad. Heranzoomen zielt auf die Stelle unter dem Mauszeiger: so kommst du bis an die Scheibe |
 | Seiten | **1** vorne, **2** links, **3** hinten, **4** rechts, **5** von oben, Pfeiltasten weiterdrehen |
 | Zeit | **Leertaste** Pause, **+ / −** Zeitraffer (1×, 10×, 50×, 100×, 500×) |
+| Zuschauen | **L** Königin und ihre Ammen, **B** Brutpflege (noch einmal drücken: zurück, Mausrad: näher und weiter). **K** läuft auf der Königin mit, **J** auf einer zufälligen Ameise |
 | Duftspuren | **P** (blau = Weg, orange = Grabstelle, grün = Futterspur) |
 | Röntgen | **X**: nur Gänge und Kammern, Farbe = Tiefe (orange flach, grün, blau tief) |
 | Schnitt | Regler im Bedienfeld: blendet von deiner Blickseite her Erde aus |

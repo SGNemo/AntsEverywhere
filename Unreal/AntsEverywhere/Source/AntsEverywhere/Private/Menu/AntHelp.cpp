@@ -90,6 +90,8 @@ public:
 		Group(AE_TEXT("Mitten in der Kolonie", "Inside the colony"));
 		Key(TEXT("K"), AE_TEXT("Auf der Königin mitlaufen, aus ihrer Sicht mit den Fühlern im Bild", "Ride along on the queen, seen through her eyes with her antennae in view"));
 		Key(TEXT("J"), AE_TEXT("Auf einer zufälligen Ameise mitlaufen, noch einmal J nimmt eine andere", "Ride along on a random ant, press J again for another one"));
+		Key(TEXT("L"), AE_TEXT("Der Königin zuschauen: wie Ammen sie belecken und füttern. Noch einmal L geht zurück", "Watch the queen: nurses licking and feeding her. Press L again to go back"));
+		Key(TEXT("B"), AE_TEXT("Der Brutpflege zuschauen: Eier, Larven und Kokons. Noch einmal B geht zurück", "Watch the brood care: eggs, larvae and cocoons. Press B again to go back"));
 		Key(AE_TEXT("Beim Mitlaufen", "While riding along"), AE_TEXT("Maustaste halten: umsehen. Mausrad: hinter die Ameise und wieder auf ihren Kopf", "Hold a mouse button: look around. Mouse wheel: move behind the ant and back onto her head"));
 		Key(TEXT("F"), AE_TEXT("Frei fliegen, auch durch Gänge und Kammern. Hinein geht es durch den Nesteingang oder mit Nestlicht (N) von vorn", "Fly freely, even through tunnels and chambers. Enter through the nest entrance or, with nest light (N), from the front"));
 		Key(AE_TEXT("Beim Fliegen", "While flying"), AE_TEXT("W A S D bewegen, E hoch, Q runter, Maustaste halten: umsehen, Mausrad: Tempo, Umschalt: schnell", "W A S D to move, E up, Q down, hold a mouse button: look around, mouse wheel: speed, Shift: fast"));
