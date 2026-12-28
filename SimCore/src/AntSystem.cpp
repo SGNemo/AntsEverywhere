@@ -394,7 +394,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.entrancesMissing = &EntrancesMissing; if (!passMemo) passMemo = std::make_shared<PassMemo>(); passMemo->Next((size_t)soil->Cells.Length()); j.passable = passMemo.get(); j.wetZone = soil->WetZone; j.p.galleryUp = s->galleryUp * math::sqrt(math::max(0.0f, World != nullptr ? (float)World->Clock.day : 0.0f) * math::sqrt((float)ActiveAnts() / 200.0f)); j.p.galleryOpen = 1.0f + ActiveAnts() / math::max(1.0f, math::lerp(math::min(8.0f, s->galleryCrew), s->galleryCrew, math::saturate(((float)ActiveAnts() - 60.0f) / 90.0f))); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.entrancesMissing = &EntrancesMissing; if (!passMemo) passMemo = std::make_shared<PassMemo>(); passMemo->Next((size_t)soil->Cells.Length()); j.passable = passMemo.get(); j.wetZone = soil->WetZone; j.p.galleryUp = s->galleryUp * (1.0f + s->nestDoorsVary * Nature(2)) * math::sqrt(math::max(0.0f, World != nullptr ? (float)World->Clock.day : 0.0f) * math::sqrt((float)ActiveAnts() / 200.0f)); j.p.galleryOpen = 1.0f + ActiveAnts() / math::max(1.0f, math::lerp(math::min(8.0f, s->galleryCrew), s->galleryCrew, math::saturate(((float)ActiveAnts() - 60.0f) / 90.0f))); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -608,6 +608,12 @@ namespace AntSim
 
     /// Eigenart der Kolonie, −1 bis 1, für dieselbe Kolonie immer gleich
     float AntSystem::Nature(uint which) const { return -1.0f + 2.0f * (float)(math::hash(uint2(seed, 0x51a7u + which)) % 10007u) / 10006.0f; }
+
+    float AntSystem::NestNature() const
+    {
+        const float day = World != nullptr ? (float)World->Clock.day : 0.0f;
+        return 1.0f + Settings->nestSizeVaries * Nature(1) * math::smoothstep(1.0f, 3.0f, day);
+    }
 
     float AntSystem::RoomWork() const
     {

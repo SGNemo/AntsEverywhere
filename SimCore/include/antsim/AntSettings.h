@@ -182,8 +182,11 @@ namespace AntSim
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
+        float nestSizeVaries = 0.3f;     // so stark unterscheidet sich ab dem dritten Tag, wie viel gleich große Kolonien graben (Leckie 2025: gleich große Kolonien, sehr verschiedene Nester; das Maß ist eine Annahme), 0 = alle gleich
+        float nestDoorsVary = 0.4f;      // ... und wie viele Eingänge sie anlegen (Annahme), 0 = alle gleich
         float chamberRadiusMin = 5.5f;      // halbe Länge einer Kammer in mm: von ...
         float chamberRadiusMax = 10.0f;     // ... bis (selten auch 50 % größer)
+        float chamberMain = 11.5f;        // ... halbe Länge der einen Hauptkammer, die jedes Nest einmal hat (rund 25 bis 30 mm lang, Studien-Doc: eine große neben vielen kleinen), 0 = keine
         float chamberHeight = 4.0f;       // halbe Höhe in mm → ca. 5 bis 8 mm hoch (flach wie bei echten Lasius-Nestern)
         float shaftBook = 1.0f;            // im Zeitraffer nimmt eine Gräberin am tiefsten Ende so oft auch die Zelle darunter mit (Annahme), 0 = aus
         float shaftHold = 0.003f;           // Schacht tief genug: am tiefsten Ende wird nur noch so viel weitergegraben, bis die Kammern dort fertig sind (Annahme), 1 = aus
@@ -288,7 +291,7 @@ namespace AntSim
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
-        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, chamberReach = 0.0f, chamberSide = 0.0f, chamberStart = 0.0f, shaftHold = 1.0f, branchHold = 1.0f, shaftBook = 0.0f, chamberBook = 1.0f, tunnelBook = 1.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberLow = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberMain = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, chamberReach = 0.0f, chamberSide = 0.0f, chamberStart = 0.0f, shaftHold = 1.0f, branchHold = 1.0f, shaftBook = 0.0f, chamberBook = 1.0f, tunnelBook = 1.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberLow = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
         float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
@@ -322,7 +325,7 @@ namespace AntSim
             r.buildDeposit = s->buildDeposit; r.buildBoost = s->buildBoost; r.buildFollow = s->buildFollow;
             r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
             r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
-            r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
+            r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax; r.chamberMain = s->chamberMain;
             r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.tunnelBook = s->tunnelBook; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.chamberReach = s->chamberReach; r.chamberSide = s->chamberSide; r.chamberStart = s->chamberStart; r.shaftHold = s->shaftHold; r.branchHold = s->branchHold; r.shaftBook = s->shaftBook; r.chamberBook = (float)s->chamberBook; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth; r.chamberLow = s->chamberLow;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
             r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;

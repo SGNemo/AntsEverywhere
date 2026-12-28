@@ -173,8 +173,11 @@ namespace AntSim
         float Nature(uint which) const; // Eigenart der Kolonie
         float NestTarget() const
         {
-            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * NestAge() * math::pow(grid.cell * 10.0f, -3.0f));
+            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * NestAge() * NestNature() * math::pow(grid.cell * 10.0f, -3.0f));
         }
+
+        /// Eigenart der Kolonie: manche graben mehr, manche weniger. Der Anfang bleibt bei allen gleich.
+        float NestNature() const;
 
         /// 0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?
         float NestProgress() const
