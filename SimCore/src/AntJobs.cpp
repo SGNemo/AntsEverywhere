@@ -1416,6 +1416,7 @@ namespace AntSim
         if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
         if (p.chamberAside < 1.0f && math::length(float2((dug - doors.Near(grid, dug)).xz())) < 15.0f && rng.NextFloat() >= p.chamberAside) return;
         int free = -1, have = 0;
+        float next = math::FLOAT_MAX; // so weit ist die Wand der nächsten Kammer weg
         for (int k = 0; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
@@ -1423,10 +1424,13 @@ namespace AntSim
             if ((float)++have >= p.chamberMax) return;
             float3 d = float3(dug) - ch.xyz();
             d.y *= 2.0f; // übereinander brauchen Kammern weniger Abstand als nebeneinander
-            if (math::length(d) < p.chamberSpacing) return;
+            // Neben der großen Hauptkammer bleibt eine Wand stehen, sonst wird aus mehreren Kammern eine Halle, deren Decke herunterbricht
+            const float half = math::max(shapes[k].x, shapes[k].z);
+            if (math::length(d) < math::max(p.chamberSpacing, p.chamberMain > 0.0f && half >= 0.9f * p.chamberMain ? half + 9.0f : 0.0f)) return;
+            next = math::min(next, math::length(d) - half);
         }
         if (free < 0) return;
-        bool main = p.chamberMain > 0.0f && have >= 2; // steht das Netz, bekommt jedes Nest eine große Hauptkammer
+        bool main = p.chamberMain > 0.0f && have >= 2 && next >= p.chamberMain + 2.0f; // steht das Netz, bekommt jedes Nest eine große Hauptkammer
         for (int k = 0; main && k < chambers.Length(); k++)
             main = chambers[k].w <= 0.0f || math::max(shapes[k].x, shapes[k].z) < 0.9f * p.chamberMain;
 
@@ -1438,6 +1442,7 @@ namespace AntSim
         float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
         r *= ChamberUtil::DepthScale(depth / soil);
         if (main) r = math::max(r, p.chamberMain);
+        else if (p.chamberMain > 0.0f) r = math::min(r, math::max(p.chamberRadiusMin, next - 2.0f)); // keine Kammer frisst sich in die nächste
         // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
         float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.8f, 4.2f);
         float3 center = float3(dug);
@@ -1471,6 +1476,7 @@ namespace AntSim
             // C# wertet die Argumente von links nach rechts aus: erst x, dann z
             float sx = r * rng.NextFloat(1.0f, 1.4f);
             float sz = r * rng.NextFloat(0.65f, 0.95f);
+            if (p.chamberMain > 0.0f) { sx = math::min(sx, 1.25f * p.chamberMain); sz = math::min(sz, 0.65f * p.chamberMain); } // große Kammern sind lang, aber schmal: so trägt die Decke
             shape = float4(sx, halfH, sz, p.chamberStart);
             // Kammern liegen neben dem Gang, er läuft an ihrem Rand vorbei (Tschinkel 2004)
             {
