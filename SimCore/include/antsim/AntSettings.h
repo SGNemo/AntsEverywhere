@@ -232,6 +232,7 @@ namespace AntSim
         float entranceClear = 5.0f;         // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
         float entranceWide = 2.0f;          // ein neuer Nebeneingang wird oben mit diesem Halbmesser (mm) aufgeweitet, 0 = so eng wie der Gang (Annahme, L. niger ist rund 1 mm breit, Löcher meist 3 bis 5 mm)
         float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
+        float plugSmell = 3.0f;           // verschüttete Gänge: am Pfropf aus losen Körnern, hinter dem ein Stück Nest liegt, riecht es so stark nach Graben (Nowbahari 2009: Cataglyphis cursor gräbt verschüttete Nestgenossinnen aus; für Lasius Annahme), 0 = aus
         float maxCarryTime = 300.0f;        // danach wird das Korn irgendwo abgelegt
         float trappedDrop = 20.0f;          // eingeschlossene Trägerin legt ihr Korn nach so vielen s ab und gräbt sich frei
         int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
@@ -284,7 +285,7 @@ namespace AntSim
         byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, deepBranch = 0.0f, wallBoost = 0.0f;
-        float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, entranceWide = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
+        float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, entranceWide = 0.0f, clearDig = 0.0f, plugSmell = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
         int minSurfaceSteps = 0;
         float tunnelWidth = 0.0f, tunnelSizeWidth = 0.0f, tunnelWidthSpread = 0.0f;
         float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, homeStraight = 0.0f, dumpStraight = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
@@ -316,7 +317,7 @@ namespace AntSim
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.deepBranch = s->deepBranch; r.wallBoost = s->wallBoost;
             r.dropChance = s->dropChance; r.moundBoost = s->moundBoost; r.dumpSide = s->dumpSide;
-            r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.entranceWide = s->entranceWide; r.clearDig = s->clearDig;
+            r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.entranceWide = s->entranceWide; r.clearDig = s->clearDig; r.plugSmell = s->plugSmell;
             r.maxCarryTime = s->maxCarryTime; r.trappedDrop = s->trappedDrop; r.minSurfaceSteps = s->minSurfaceSteps;
             r.persistence = s->persistence; r.surfacePersistence = s->surfacePersistence; r.upBias = s->upBias;
             r.homeBias = s->homeBias; r.homeStraight = s->homeStraight; r.dumpStraight = s->dumpStraight; r.downBias = s->downBias; r.trailFollow = s->trailFollow; r.digFollow = s->digFollow;

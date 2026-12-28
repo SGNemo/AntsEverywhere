@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990 (BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
 // PheromoneDecayJob). Bitgleich zu C#: gleiche Reihenfolge, gleiche Literale, Zufallszahlen einzeln gezogen.
 #include "antsim/AntNestJobs.h"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -659,6 +660,7 @@ namespace AntSim
         if (Jobs::Parallel) Jobs::ParallelFor(5, 1, [&](int b, int e) { for (int w = b; w < e; w++) field(w); });
         else for (int w = 0; w < 5; w++) field(w);
         FreePlaces();
+        if (p.plugSmell > 0.0f) OpenPlugs(queueLen[0]);
 
         // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
         int trappedAnts = 0;
@@ -670,6 +672,61 @@ namespace AntSim
             if (distOut[grid.Index(a.cell)] == AntSystem::Far) trappedAnts++;
         }
         stats[AntStat::Trapped] = trappedAnts;
+    }
+
+    /// Verschüttete Gänge wieder öffnen: Liegt hinter losen Körnern ein abgeschnittenes Stück Nest, riecht es davor nach Graben,
+    /// und die Gräberinnen räumen den Pfropf weg. Echte Ameisen graben verschüttete Nestgenossinnen genauso aus.
+    void NestFieldJob::OpenPlugs(int count)
+    {
+        constexpr int Reach = 6, Pocket = 150; // so dick darf der Pfropf sein, so viele mm³ muss das Stück dahinter haben
+        std::vector<int3> spots;
+        std::vector<int> pocket;
+        auto lost = [&](int3 q) { return grid.InBounds(q) && q.y < initialHeight[grid.Column(q)] - 3 && cells[grid.Index(q)] == CellType::Air && distOut[grid.Index(q)] == AntSystem::Far; };
+        for (int n = 0; n < count && spots.size() < 8; n++)
+        {
+            const int3 c = grid.Coord(queueOut[n]);
+            if (c.y >= initialHeight[grid.Column(c)] - 3) continue;
+            bool loose = false;
+            for (int f = 0; f < 6 && !loose; f++)
+            {
+                const int3 q = c + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
+                loose = grid.InBounds(q) && cells[grid.Index(q)] == CellType::Loose;
+            }
+            if (!loose) continue;
+            bool known = false; // ein Pfropf, eine Stelle
+            for (const int3& s : spots) known = known || math::lengthsq(float3(s - c)) < 100.0f;
+            if (known) continue;
+            bool found = false;
+            for (int dz = -Reach; dz <= Reach && !found; dz++) for (int dy = -Reach; dy <= Reach && !found; dy++) for (int dx = -Reach; dx <= Reach && !found; dx++)
+            {
+                const int3 q = c + int3(dx, dy, dz);
+                if (!lost(q) || !FitsThrough(q)) continue; // mitten in großen Kammern kommt auch niemand hin
+                pocket.assign(1, grid.Index(q));
+                bool open = false;
+                for (size_t o = 0; o < pocket.size() && pocket.size() < (size_t)Pocket && !open; o++) for (int f = 0; f < 6; f++)
+                {
+                    const int3 r = grid.Coord(pocket[o]) + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
+                    if (!grid.InBounds(r) || cells[grid.Index(r)] != CellType::Air) continue;
+                    if (distOut[grid.Index(r)] != AntSystem::Far) { open = true; break; } // hängt schon am offenen Nest
+                    if (lost(r) && std::find(pocket.begin(), pocket.end(), grid.Index(r)) == pocket.end()) pocket.push_back(grid.Index(r));
+                }
+                if (open) break;
+                found = pocket.size() >= (size_t)Pocket;
+                if (!found) break; // nur eine kleine Blase
+            }
+            if (found) spots.push_back(c);
+        }
+        for (const int3& s : spots)
+            for (int dz = -8; dz <= 8; dz++) for (int dy = -8; dy <= 8; dy++) for (int dx = -8; dx <= 8; dx++)
+            {
+                const int3 q = s + int3(dx, dy, dz);
+                if (!grid.InBounds(q) || cells[grid.Index(q)] != CellType::Air || distOut[grid.Index(q)] == AntSystem::Far) continue;
+                const int k = grid.Index(q);
+                const float smell = p.plugSmell * (1.0f - math::length(float3((float)dx, (float)dy, (float)dz)) / 9.0f);
+                if (smell <= digPher[k]) continue;
+                digPher[k] = smell;
+                pherBlock[k / PherBlock] = 1;
+            }
     }
 
     /// Kommt eine Ameise an diese Erdzelle heran?
