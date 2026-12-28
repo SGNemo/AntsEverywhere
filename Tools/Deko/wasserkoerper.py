@@ -85,7 +85,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     # wo ein Strahl auftrifft, läuft er auf dem letzten Millimeter in den Film aus, statt als Rohr zu enden. Ungleichmäßig, denn ein runder
     # Kragen sah im Spiel aus wie eine Glocke (Runde 26)
     zack = .5 + .5 * np.sin(ort[:, 0] * 41 + 3 * np.sin(ort[:, 2] * 13)) * np.sin(ort[:, 1] * 37 + 2 * np.sin(ort[:, 0] * 19))
-    voll = np.maximum(voll, (1.3 + 1.2 * zack) * breit[tuple(idx.T)] * np.clip((.09 + .05 * zack - s) / .10, 0, 1) ** 1.6)
+    voll = np.maximum(voll, (1.3 + 1.2 * zack) * breit[tuple(idx.T)] * np.clip((.055 + .055 * zack - s) / .08, 0, 1) ** 1.6)
     feld[tuple(idx.T)] = np.clip(voll / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
     feld = nd.gaussian_filter(feld, .8)
     v, f, _, _ = marching_cubes(feld, .5, mask=nd.binary_erosion(nah, iterations=2))

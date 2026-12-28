@@ -73,6 +73,8 @@ namespace AntSim
         std::vector<byte> Pack() const;
         /// Felder, die sich von o unterscheiden, "" = alles bitgleich (Prüfung).
         std::string Difference(const SaveSnapshot& o) const;
+        /// Felder mit ungültigen Kommazahlen (NaN oder unendlich), "" = keine (Prüfung).
+        std::string Invalid() const;
         /// Größe der Kopie im Speicher (Bytes).
         size_t Bytes() const;
 

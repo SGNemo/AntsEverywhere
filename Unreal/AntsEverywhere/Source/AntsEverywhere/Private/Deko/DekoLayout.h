@@ -38,12 +38,13 @@ namespace Deko
 		// (G ist ein einzelnes Glied, Erdwand.cpp reiht sie aneinander), Broesel = Handvoll Krümel aller Größen für die Abbruchkante
 		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6, BroeselA, BroeselB, BroeselC,
 		ErdstueckA, ErdstueckB, ErdstueckC, ErdstueckD, // Stück gebrochener Erdwand aus eingebetteten Brocken und Krümeln
+		FlechtenA, FlechtenL = FlechtenA + 11, FlechtenStamm, // liegen genau auf FelsA bis FelsL und dem Stamm, gleiche Lage und Größe
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
-	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= ErdstueckD); }
-	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
-	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
+	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= FlechtenStamm); }
+	/// Körnchen, Krümelboden und Flechten werfen keinen eigenen Schatten
+	inline bool IsFlat(int i) { return (i >= KoernerA && i <= TeppichC) || (i >= FlechtenA && i <= FlechtenStamm); }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
 	/// Halbmesser (cm) ausladender Pflanzenteile bei Größe 1, 0 = klein oder kein Teil, das Wasser verdecken kann
 	inline float Ausladung(int i)
@@ -78,6 +79,9 @@ namespace Deko
 		float ground = 0;       // Bodenhöhe (cm) dieser Säule beim Aufstellen
 	};
 
+	/// Legt auf jeden trockenen Felsen und Stamm ab from seine Flechten.
+	void Flechten(std::vector<Inst>& all, size_t from = 0);
+
 	/// Feld für Moos bzw. Kies an der Stelle (Anteil 0..1 von Breite und Tiefe), 0..1. Auch fürs Bodenmaterial nutzbar.
 	float MossAt(float fx, float fz);
 	float GravelAt(float fx, float fz);
@@ -105,7 +109,7 @@ namespace Deko
 
 	/// Oberfläche über der Säule, über 5 x 5 Säulen weich gemittelt: Höhe in Zellen und Hochachse. Schächte zählen nicht mit.
 	/// Zurück kommt, wie groß ein Fleck mit Halbmesser rand (Zellen) höchstens sein darf (Anteil), damit er auf Graten nicht übersteht.
-	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, AntSim::float3& up);
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, AntSim::float3& up, bool anfang = false);
 	/// Halbmesser eines Krümelflecks in cm bei Größe 1, 0 = einzelner Krümel
 	inline float Fleckrand(int mesh) { return mesh >= TeppichA && mesh <= TeppichC ? 0.35f : mesh >= KoernerA && mesh <= KoernerD ? 0.18f : 0.0f; }
 

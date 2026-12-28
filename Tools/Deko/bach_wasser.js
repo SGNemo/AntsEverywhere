@@ -10,7 +10,7 @@ const [, fallR0, fallH0] = glsl('FALL_HLSL').match(/struct \w+\s*\{([\s\S]*?)\n\
 const wpo = glsl('FALL_WPO').replace('floor(Farbe', 'floor(Farbe');
 const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o; in vec3 P; in vec3 N; in vec2 A; in vec3 B; uniform sampler2D Foto, Bild; uniform mat4 M; uniform vec2 Schirm; uniform vec3 Kamera, Fall; uniform float Zeit; uniform int Was;
-float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.05, .98, 1.30);
+float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.40, 1.31, 1.85);
 vec3 Bach(vec3 Blick, vec2 Tief, vec2 Fluss, inout vec3 NormalWS, inout float Rough, inout float Glanz){${glsl('BACH_HLSL')}}
 ${fallR}
 vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung, inout vec3 Versatz, inout vec3 Durch, inout float Rau, inout float Glanz){ vec3 Farbe = B; ${fallH}}

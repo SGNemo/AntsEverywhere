@@ -539,6 +539,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.sensePrey") { ants.foraging.sensePrey = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.detourAfter") { ants.foraging.detourAfter = std::atoi(v.c_str()); return true; }
+    if (k == "foraging.detourSteps") { ants.foraging.detourSteps = std::atoi(v.c_str()); return true; }
     if (k == "foraging.smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
@@ -689,6 +691,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "alarm.biteBack") { ants.alarm.biteBack = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.acidEmit") { ants.alarm.acidEmit = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.guardTime") { ants.alarm.guardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.guardNear") { ants.alarm.guardNear = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.guardFar") { ants.alarm.guardFar = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.guardColony") { ants.alarm.guardColony = std::atoi(v.c_str()); return true; }
     if (k == "alarm.intrudersPerDay") { ants.alarm.intrudersPerDay = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.disturbTime") { ants.alarm.disturbTime = (float)std::atof(v.c_str()); return true; }
@@ -1331,6 +1335,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
     if (k == "sensePrey") { ants.foraging.sensePrey = (float)std::atof(v.c_str()); return true; }
+    if (k == "detourAfter") { ants.foraging.detourAfter = std::atoi(v.c_str()); return true; }
+    if (k == "detourSteps") { ants.foraging.detourSteps = std::atoi(v.c_str()); return true; }
     if (k == "smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
     if (k == "tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
@@ -1481,6 +1487,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "biteBack") { ants.alarm.biteBack = (float)std::atof(v.c_str()); return true; }
     if (k == "acidEmit") { ants.alarm.acidEmit = (float)std::atof(v.c_str()); return true; }
     if (k == "guardTime") { ants.alarm.guardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "guardNear") { ants.alarm.guardNear = (float)std::atof(v.c_str()); return true; }
+    if (k == "guardFar") { ants.alarm.guardFar = (float)std::atof(v.c_str()); return true; }
     if (k == "guardColony") { ants.alarm.guardColony = std::atoi(v.c_str()); return true; }
     if (k == "intrudersPerDay") { ants.alarm.intrudersPerDay = (float)std::atof(v.c_str()); return true; }
     if (k == "disturbTime") { ants.alarm.disturbTime = (float)std::atof(v.c_str()); return true; }
@@ -2131,6 +2139,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "foraging.smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
     if (k == "foraging.sensePrey") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.sensePrey); out = b; return true; }
+    if (k == "foraging.detourAfter") { std::snprintf(b, sizeof b, "%d", ants.foraging.detourAfter); out = b; return true; }
+    if (k == "foraging.detourSteps") { std::snprintf(b, sizeof b, "%d", ants.foraging.detourSteps); out = b; return true; }
     if (k == "foraging.smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "foraging.tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
     if (k == "foraging.tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
@@ -2281,6 +2291,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "alarm.biteBack") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.biteBack); out = b; return true; }
     if (k == "alarm.acidEmit") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.acidEmit); out = b; return true; }
     if (k == "alarm.guardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardTime); out = b; return true; }
+    if (k == "alarm.guardNear") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardNear); out = b; return true; }
+    if (k == "alarm.guardFar") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardFar); out = b; return true; }
     if (k == "alarm.guardColony") { std::snprintf(b, sizeof b, "%d", ants.alarm.guardColony); out = b; return true; }
     if (k == "alarm.intrudersPerDay") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.intrudersPerDay); out = b; return true; }
     if (k == "alarm.disturbTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.disturbTime); out = b; return true; }
@@ -2923,6 +2935,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
     if (k == "sensePrey") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.sensePrey); out = b; return true; }
+    if (k == "detourAfter") { std::snprintf(b, sizeof b, "%d", ants.foraging.detourAfter); out = b; return true; }
+    if (k == "detourSteps") { std::snprintf(b, sizeof b, "%d", ants.foraging.detourSteps); out = b; return true; }
     if (k == "smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
     if (k == "tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
@@ -3073,6 +3087,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "biteBack") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.biteBack); out = b; return true; }
     if (k == "acidEmit") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.acidEmit); out = b; return true; }
     if (k == "guardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardTime); out = b; return true; }
+    if (k == "guardNear") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardNear); out = b; return true; }
+    if (k == "guardFar") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.guardFar); out = b; return true; }
     if (k == "guardColony") { std::snprintf(b, sizeof b, "%d", ants.alarm.guardColony); out = b; return true; }
     if (k == "intrudersPerDay") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.intrudersPerDay); out = b; return true; }
     if (k == "disturbTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.disturbTime); out = b; return true; }
@@ -3723,6 +3739,8 @@ std::vector<std::string> SettingNames()
         "foraging.scoutTime",
         "foraging.smellFood",
         "foraging.sensePrey",
+        "foraging.detourAfter",
+        "foraging.detourSteps",
         "foraging.smellWater",
         "foraging.tubeSense",
         "foraging.tubeCurious",
@@ -3873,6 +3891,8 @@ std::vector<std::string> SettingNames()
         "alarm.biteBack",
         "alarm.acidEmit",
         "alarm.guardTime",
+        "alarm.guardNear",
+        "alarm.guardFar",
         "alarm.guardColony",
         "alarm.intrudersPerDay",
         "alarm.disturbTime",
@@ -4528,6 +4548,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "scoutTime = " "%g" "\n", (double)ants.foraging.scoutTime); r += b;
     std::snprintf(b, sizeof b, "smellFood = " "%g" "\n", (double)ants.foraging.smellFood); r += b;
     std::snprintf(b, sizeof b, "sensePrey = " "%g" "\n", (double)ants.foraging.sensePrey); r += b;
+    std::snprintf(b, sizeof b, "detourAfter = " "%d" "\n", ants.foraging.detourAfter); r += b;
+    std::snprintf(b, sizeof b, "detourSteps = " "%d" "\n", ants.foraging.detourSteps); r += b;
     std::snprintf(b, sizeof b, "smellWater = " "%g" "\n", (double)ants.foraging.smellWater); r += b;
     std::snprintf(b, sizeof b, "tubeSense = " "%g" "\n", (double)ants.foraging.tubeSense); r += b;
     std::snprintf(b, sizeof b, "tubeCurious = " "%g" "\n", (double)ants.foraging.tubeCurious); r += b;
@@ -4681,6 +4703,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "biteBack = " "%g" "\n", (double)ants.alarm.biteBack); r += b;
     std::snprintf(b, sizeof b, "acidEmit = " "%g" "\n", (double)ants.alarm.acidEmit); r += b;
     std::snprintf(b, sizeof b, "guardTime = " "%g" "\n", (double)ants.alarm.guardTime); r += b;
+    std::snprintf(b, sizeof b, "guardNear = " "%g" "\n", (double)ants.alarm.guardNear); r += b;
+    std::snprintf(b, sizeof b, "guardFar = " "%g" "\n", (double)ants.alarm.guardFar); r += b;
     std::snprintf(b, sizeof b, "guardColony = " "%d" "\n", ants.alarm.guardColony); r += b;
     std::snprintf(b, sizeof b, "intrudersPerDay = " "%g" "\n", (double)ants.alarm.intrudersPerDay); r += b;
     std::snprintf(b, sizeof b, "disturbTime = " "%g" "\n", (double)ants.alarm.disturbTime); r += b;

@@ -642,6 +642,23 @@ namespace AntSim
         return n > 8 ? out + " und " + std::to_string(n - 8) + " weitere" : out;
     }
 
+    std::string SaveSnapshot::Invalid() const
+    {
+        std::string out;
+        for (const Record& r : data->records)
+            for (const Column& c : r.columns)
+            {
+                if (c.type != TF32 && c.type != TF64) continue;
+                const size_t size = TypeSize[c.type];
+                size_t bad = 0;
+                auto scan = [&](const byte* p, size_t n) { for (size_t i = 0; i + size <= n; i += size) { const double v = Number(p + i, c.type); bad += v - v != 0.0; } };
+                scan(c.raw.data, c.raw.size);
+                for (size_t k = 0; k < c.flat.size(); k++) if (c.flat[k]) scan((const byte*)&c.values[k], 8);
+                if (bad > 0) out += (out.empty() ? "" : ", ") + r.path + (c.name.empty() ? "" : "." + c.name) + " (" + std::to_string(bad) + ")";
+            }
+        return out;
+    }
+
     // -------------------------------------------------------------------- Laden
     int SaveGame::ReadInfo(const byte* file, size_t size, SaveInfo& info)
     {

@@ -163,7 +163,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.linger = 0.0f; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.aim = 0; m.around = 0; m.beyond = 0; m.linger = 0.0f; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -215,14 +215,14 @@ namespace AntSim
         return 8 + (int)(math::asuint(a.threshold) % 25u); // jede wartet an ihrer Stelle, 1 bis 3 cm vor dem Ausgang
     }
 
-    int ForageView::SourceNear(float3 p, float reach, byte want, int skip) const
+    int ForageView::SourceNear(float3 p, float reach, byte want, int skip, int skipPrey) const
     {
         int best = -1;
         float bd = 1e9f;
         for (int k = 0; k < sources.Length(); k++)
         {
             const ForageSource& q = sources[k];
-            if (q.radius <= 0.0f || q.amount <= 0.01f || q.kind != want || (skip != 0 && q.item + 1 == skip)) continue;
+            if (q.radius <= 0.0f || q.amount <= 0.01f || q.kind != want || (skip != 0 && q.item + 1 == skip) || (skipPrey != 0 && k + 1 == skipPrey)) continue;
             if (reach < 1e5f && grid.Zone(p.x) != grid.Zone(q.pos.x)) continue; // durch Glas riecht man nichts
             float d = math::length((q.pos - p).xz()) - q.radius;
             if (d >= reach) continue;
@@ -599,6 +599,29 @@ namespace AntSim
         minds[i] = m;
     }
 
+    /// Liegt ein Stein zwischen ihr und der Beute, läuft sie nicht dauernd dagegen: Kommt sie eine Weile nicht näher, geht sie
+    /// außen herum, erst auf der einen, dann weiter auf der anderen Seite. Nach vier Versuchen lässt sie das Tier in Ruhe.
+    void ForageView::Detour(ForagerMind& m, int i, int src, float away, float radius, bool big) const
+    {
+        if (m.aim != src + 1) { m.aim = (byte)(src + 1); m.closest = away; m.stuck = 0; m.detours = 0; m.around = 0; }
+        if (away <= radius + 2.5f) { m.around = 0; m.stuck = 0; return; }
+        if (m.around > 0)
+        {
+            const bool left = ((math::hash(uint2((uint)i, (uint)src ^ 0x5D7u)) + m.detours) & 1u) != 0;
+            const float3 d = m.dir;
+            const float3 side = left ? float3(-d.z, 0.0f, d.x) : float3(d.z, 0.0f, -d.x);
+            m.dir = math::normalizesafe(side + d * 0.2f);
+            if (--m.around == 0) { m.closest = away; m.stuck = 0; }
+            return;
+        }
+        if (away < m.closest - 0.5f) { m.closest = away; m.stuck = 0; return; }
+        if (++m.stuck < s.detourAfter) return;
+        m.stuck = 0;
+        if (m.detours >= 4) { m.detours = 0; if (!big) m.beyond = (byte)(src + 1); return; }
+        m.detours++;
+        m.around = s.detourSteps * m.detours;
+    }
+
     void ForageView::Steer(Ant& a, int i, int3 c, bool returning, bool& nearFood, float3& foodPos)
     {
         nearFood = false;
@@ -627,7 +650,7 @@ namespace AntSim
             m.guide = m.knowsWater != 0 ? ForageGuide::Memory : ForageGuide::Search;
         }
         // Futter riechen; Wasser verrät sich weiter durch die feuchte Luft (Zahl ist Annahme)
-        int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : m.want == ForageSource::Protein ? s.sensePrey : s.smellFood, m.want, m.spurned);
+        int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : m.want == ForageSource::Protein ? s.sensePrey : s.smellFood, m.want, m.spurned, m.beyond);
         if (m.called != 0)
         {
             // Gerufene lassen Fliegen am Wegrand liegen
@@ -637,7 +660,7 @@ namespace AntSim
         if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && m.noProtein == 0 && ProteinStimulus(i) > 0.1f)
         {
             // Beute gefunden, und die Larven brauchen sie: mitnehmen
-            src = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
+            src = SourceNear(float3(c), s.sensePrey, ForageSource::Protein, 0, m.beyond);
             if (src >= 0) m.want = ForageSource::Protein;
         }
         if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Protein && !CarriesProtein(i) && food[i].crop < s.goAgain * Desired(a, bio[i].desiredVolume))
@@ -651,7 +674,7 @@ namespace AntSim
         if (src < 0 && s.bigPrey && m.drank == 0 && turnsOff && m.want == ForageSource::Sugar && !CarriesProtein(i))
         {
             // Große Beute (Grille, Mehlwurm) lassen auch satte Nester nicht liegen
-            const int k = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
+            const int k = SourceNear(float3(c), s.sensePrey, ForageSource::Protein, 0, m.beyond);
             if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; m.guide = ForageGuide::Search; }
         }
         if (src >= 0)
@@ -667,6 +690,7 @@ namespace AntSim
                 m.pull = 4.0f;
                 m.commit = 0;
                 nearFood = false;
+                if (q.kind == ForageSource::Protein && q.plant == 0 && s.detourSteps > 0) Detour(m, i, src, away, q.radius, q.big != 0);
                 minds[i] = m;
                 return;
             }
