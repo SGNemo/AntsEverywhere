@@ -736,6 +736,7 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 		const AntSim::HabitatItem& Pl = Hb.Item(AntSim::HabitatItem::Plant);
 		S += AE_FMT("Zuckerwasser %.1f µl, Wasser %.1f µl, Eiweiß %.2f mg%s\n", "Sugar water %.1f µl, water %.1f µl, protein %.2f mg%s\n", Su.amount, Wa.amount, Pr.amount,
 			Su.endless ? AE_STR(" (geht nie aus)", " (never runs out)") : TEXT(""));
+		if (Hb.Treat()) S += AE_STR("Frischer Honigtropfen: Er lockt gerade das ganze Nest.\n", "Fresh honey drop: it is drawing out the whole nest.\n");
 		S += AE_FMT("Blattläuse %d, Honigtau bereit %.2f µl\n", "Aphids %d, honeydew ready %.2f µl\n", Hb.AphidCount(), Pl.amount);
 		if (Hb.Stats.IsCreated() && Hb.Stats.Length() >= AntSim::HabitatStat::Count)
 		{
@@ -775,7 +776,7 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 FString UAntHabitatComponent::KeeperHelp()
 {
 	return TEXT( // nur Konsole
-		"zucker [-1]         Zuckerwasser auffüllen (-1 = wegnehmen)\n"
+		"zucker [-1]         frischen Honigtropfen geben, er lockt das Nest rund 7 Minuten (-1 = Zucker wegnehmen)\n"
 		"insekt [0|1|2]      Fruchtfliege / Mehlwurm-Stück / kleine Grille hinlegen (-1 = Eiweiß wegnehmen)\n"
 		"wasser [-1]         Wasserschale füllen und feuchte Seite gießen (-1 = Schale leeren)\n"
 		"befeuchten          feuchte Seite gießen\n"
@@ -815,7 +816,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		// Feste Umgebung der Simulation (Paket H): alle Eingriffe wirken dort
 		int Act = -1;
 		float V = Value;
-		if (A == TEXT("zucker")) { Act = KA::Sugar; Msg = V < 0.f ? AE_STR("Zuckerwasser weggenommen.", "Sugar water removed.") : AE_STR("Zuckerwasser aufgefüllt.", "Sugar water refilled."); }
+		if (A == TEXT("zucker")) { Act = KA::Sugar; Msg = V < 0.f ? AE_STR("Zuckerwasser weggenommen.", "Sugar water removed.") : AE_STR("Ein frischer Honigtropfen! Gleich rücken viele aus.", "A fresh honey drop! Many ants will soon head out."); }
 		else if (A == TEXT("insekt"))
 		{
 			Act = KA::Insect;

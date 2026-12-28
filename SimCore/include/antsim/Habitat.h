@@ -415,6 +415,7 @@ namespace AntSim
         int AphidCount() const { int n = 0; for (int i = 0; i < Aphids.Length(); i++) n += Aphids[i].alive; return n; }
 
         /// Eingriff des Halters (KeeperAction). false = unbekannt oder gerade nicht möglich.
+        bool Treat() const { return treatLeft > 0.0f; } // lockt gerade ein frischer Honigtropfen?
         bool Keeper(int action, float value);
 
         /// Darf eine Ameise in diese Zelle treten? (nicht auf die Flüssigkeit)
@@ -443,6 +444,8 @@ namespace AntSim
         double births = 0, losses = 0;
         bool endless = true;
         float heatTarget = 0, roomDay = 0;
+        float treatLeft = 0;                  // s, die der frische Honigtropfen noch lockt
+        float treatIn = 0.6f;                 // Kolonietage bis zum nächsten von selbst
 
         void Place(SoilSystem* soil, int kind, float fx, float fz);
         void BuildDish(SoilSystem* soil, int kind, float inner, int depth);

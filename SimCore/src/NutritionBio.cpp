@@ -187,6 +187,8 @@ namespace AntSim
         // Während der Gründung zahlt sie Eier und Brut vor allem aus der Körperreserve (SeasonClock.reserve), von hier nur einen Teil:
         // sonst stand sie bei den ersten Arbeiterinnen leer da, legte im Herbst kaum und es überwinterten zu wenige Larven
         float share = world != nullptr && world->Year.On && world->Year.Clock.founding != 0 ? p.queenFoundingUse : 1.0f;
+        // Beutestück, das niemand abnimmt: im Nest zerkauen und aussaugen, der Rest ist Abfall. Als Vorrat im Kropf bleibt, was unter ein sichtbares Stück fällt
+        if (!queen && p.preyChew > 0.0f && protein[i] > PreyPiece && a.state != AntState::Forage) protein[i] = math::max(0.99f * PreyPiece, protein[i] - (protein[i] - 0.5f * PreyPiece) * (1.0f - math::exp(-dt / p.preyChew)));
         if (queen && !(world != nullptr && world->Year.Hibernating)) protein[i] = math::max(0.0f, protein[i] - share * p.queenProteinUse * dayStep / book); // in der Winterruhe legt sie nicht
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett

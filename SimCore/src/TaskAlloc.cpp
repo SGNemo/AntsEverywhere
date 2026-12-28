@@ -397,6 +397,7 @@ namespace AntSim
                 // Der Platz draußen macht sie auch nicht zur Sammlerin.
                 bool queued = 2 * restOver > restPlaces && WaitsOutside(a, i, a.cell);
                 bool atDoor = distOut[ci] <= 25 && !queued;
+                const bool holdsPrey = i < protein.Length() && protein[i] >= PreyPiece;
                 const int3 door = queued ? doors.Near(grid, a.cell) : a.cell;
                 const int doorZone = queued ? zones.Index(math::clamp(door, int3(0, 0, 0), grid.size - 1)) : z, deepZone = queued ? zones.Index(math::clamp(door - int3(0, TaskZones::Cell, 0), int3(0, 0, 0), grid.size - 1)) : z;
                 for (int k = 0; k < T - 1; k++)
@@ -406,6 +407,7 @@ namespace AntSim
                     if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
                     if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
                     if (t == Task::Dig && queued && digRoom * ts.digShareMax <= ts.digShareMax - ts.waitDig) continue;
+                    if ((t == Task::Dig || t == Task::Haul || t == Task::Build) && holdsPrey) continue; // die Kiefer sind voll: erst die Beute abgeben
                     if (t == Task::BroodMove && restForager) continue; // Brut tragen Junge und Mittlere, nicht die Sammlerinnen
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
