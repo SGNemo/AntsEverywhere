@@ -114,6 +114,7 @@ namespace AntSim
         bool Passable(int3 c);
         bool FitsThrough(int3 c); // Platz und Halt für eine Ameise
         /// Verlassene Gang-Enden werden zur Kammer (höchstens eins je Durchlauf).
+        bool Reachable(int3 q);
         void FindAbandonedTip(int count);
         void FindNiche(int count);
         void WidenDoors(const std::vector<int3>& doors);

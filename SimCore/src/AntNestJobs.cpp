@@ -458,6 +458,8 @@ namespace AntSim
                     {
                         int q = grid.Index(x, y, z);
                         if (exitMark[q] == 0) continue;
+                        if (cells[q] == CellType::Air) { exitMark[q] = 0; continue; } // längst offen, sonst suchen alle Gräberinnen an einer Stelle, an der nichts zu graben ist
+                        if (!Reachable(int3(x, y, z))) continue;
                         digPher[q] = math::max(digPher[q], 3.0f);
                         pherBlock[q / PherBlock] = 1;
                         mid += float3((float)x, (float)y, (float)z); marks++;
@@ -668,6 +670,17 @@ namespace AntSim
             if (distOut[grid.Index(a.cell)] == AntSystem::Far) trappedAnts++;
         }
         stats[AntStat::Trapped] = trappedAnts;
+    }
+
+    /// Kommt eine Ameise an diese Erdzelle heran?
+    bool NestFieldJob::Reachable(int3 q)
+    {
+        for (int g = 0; g < 27; g++)
+        {
+            const int3 o = q + int3(g % 3 - 1, g / 3 % 3 - 1, g / 9 - 1);
+            if (grid.InBounds(o) && cells[grid.Index(o)] == CellType::Air && distOut[grid.Index(o)] != AntSystem::Far && FitsThrough(o)) return true;
+        }
+        return false;
     }
 
     void NestFieldJob::FindAbandonedTip(int count)
