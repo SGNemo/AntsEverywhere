@@ -282,6 +282,8 @@ namespace AntSim
         Habitat.Regrid(from, to);
         SettledDay = Clock.day; // neue Umgebung: wieder unruhig
         Motion.DisposeTraffic(); // wird beim nächsten Tick neu gezählt
+        // Schon hier neu anlegen: Wer genau jetzt speichert, bekäme sonst einen Stand, der nach dem Laden etwas anders weiterläuft
+        if (Motion.Nearby.IsCreated()) Motion.PrepareCounts(&Ants, &Soil);
 
         // Feuchte drüben wie im ersten Terrarium: Mittel der Bodenzellen über die Tiefe, je Spalte x und Höhe
         const int H = to.size.y;
