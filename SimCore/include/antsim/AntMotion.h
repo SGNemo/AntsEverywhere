@@ -427,6 +427,8 @@ namespace AntSim
         int trafficNow = 0;
         TrafficFlow Flow() const;
         void DisposeTraffic();
+        /// Zählfelder für Gedränge und Verkehr passend zum Raster anlegen. true = das Gedränge-Feld ist neu.
+        bool PrepareCounts(const AntSystem* colony, const SoilSystem* soil);
         TrafficParams TrafficP() const;
         NativeArray<AntBody> Bodies; // [nicht speichern]
         /// Gezeichnete Lage der liegenden Brut für die Körper-Kollision: PartHashJob::BroodBalls Kugeln je Stück (Mitte, Radius; 0 = keine), dazu

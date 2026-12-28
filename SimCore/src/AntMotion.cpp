@@ -1375,13 +1375,7 @@ namespace AntSim
         // Stoffwechsel auf den anderen Kernen
         CrowdCountJob meet;
         {
-            bool fresh = !Nearby.IsCreated() || Nearby.Length() != colony->CrowdGrid.Count();
-            if (fresh)
-            {
-                if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
-                Nearby = NativeArray<int>(colony->CrowdGrid.Count());
-                NearbyTouched = NativeArray<int>(colony->Ants.Length());
-            }
+            const bool fresh = PrepareCounts(colony, soil);
             meet.crowdGrid = colony->CrowdGrid; meet.ants = colony->Ants; meet.crowd = Nearby; meet.touched = NearbyTouched; meet.fullClear = fresh; meet.all = true;
         }
         Jobs::Tasks beside;
@@ -1390,17 +1384,6 @@ namespace AntSim
         TrafficCountJob tj;
         if (Settings->traffic)
         {
-            if (!Traffic.IsCreated())
-            {
-                TrafficGrid.Init(soil->Grid);
-                Traffic = NativeArray<byte>(TrafficGrid.Count());
-                for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
-                trafficAt = NativeArray<int>(colony->Ants.Length());
-                for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
-                trafficSeen = NativeArray<int>(TrafficGrid.Count() * TrafficFlow::Dirs);
-                for (int k = 0; k < trafficSeen.Length(); k++) trafficSeen[k] = -1000000;
-                trafficNow = 0;
-            }
             tj.tg = TrafficGrid;
             tj.ants = colony->Ants;
             tj.count = Traffic;
@@ -1463,6 +1446,29 @@ namespace AntSim
             f.holdNest = math::max(1, (int)math::round(Settings->trafficPushNest / SimWorld::TickSeconds));
         }
         return f;
+    }
+
+    bool AntMotion::PrepareCounts(const AntSystem* colony, const SoilSystem* soil)
+    {
+        const bool fresh = !Nearby.IsCreated() || Nearby.Length() != colony->CrowdGrid.Count();
+        if (fresh)
+        {
+            if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
+            Nearby = NativeArray<int>(colony->CrowdGrid.Count());
+            NearbyTouched = NativeArray<int>(colony->Ants.Length());
+        }
+        if (Settings->traffic && !Traffic.IsCreated())
+        {
+            TrafficGrid.Init(soil->Grid);
+            Traffic = NativeArray<byte>(TrafficGrid.Count());
+            for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
+            trafficAt = NativeArray<int>(colony->Ants.Length());
+            for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
+            trafficSeen = NativeArray<int>(TrafficGrid.Count() * TrafficFlow::Dirs);
+            for (int k = 0; k < trafficSeen.Length(); k++) trafficSeen[k] = -1000000;
+            trafficNow = 0;
+        }
+        return fresh;
     }
 
     void AntMotion::DisposeTraffic()
