@@ -436,6 +436,8 @@ template <typename V> static void Walk(Habitat& o, V& v)
     v("endless", o.endless);
     v("heatTarget", o.heatTarget);
     v("roomDay", o.roomDay);
+    v("treatLeft", o.treatLeft);
+    v("treatIn", o.treatIn);
     v("swimRng", o.swimRng);
     v("matX", o.matX);
     v("beetleRng", o.beetleRng);
@@ -500,6 +502,7 @@ template <typename V> static void Walk(ForageSource& o, V& v)
     v("item", o.item);
     v("plant", o.plant);
     v("big", o.big);
+    v("treat", o.treat);
     v("kind", o.kind);
     v("drinkers", o.drinkers);
 }

@@ -116,10 +116,10 @@ namespace AntSim
         if (minds[i].called != 0)
         {
             const int k = minds[i].called - 1;
-            if (!thirsty && !CarriesProtein(i) && k < sources.Length() && sources[k].big != 0 && sources[k].radius > 0.0f)
+            if (!thirsty && !CarriesProtein(i) && k < sources.Length() && (sources[k].big != 0 || sources[k].treat != 0) && sources[k].radius > 0.0f)
             {
                 if (a.rng.NextFloat() >= 0.3f * dt) return false; // gleich, aber nicht alle im selben Augenblick
-                Begin(a, i, true);
+                Begin(a, i, sources[k].kind == ForageSource::Protein);
                 return true;
             }
             ForagerMind m = minds[i]; m.called = 0; minds[i] = m;
@@ -178,7 +178,7 @@ namespace AntSim
             if (k >= 0) (sources[k].kind == ForageSource::Protein ? pro : sug) *= s.kindLoyal; // bleibt meist bei ihrer Futterart
             if (pro > 0.0f && a.rng.NextFloat() < pro / (pro + sug + 0.02f)) m.want = ForageSource::Protein;
         }
-        if (m.called != 0) m.want = ForageSource::Protein;
+        if (m.called != 0) m.want = sources[m.called - 1].kind;
         // Je Futterart merkt sie sich eine Stelle (Zucker und Beute liegen an verschiedenen Orten; Annahme)
         if (m.want != ForageSource::Water && m.altGoal != 0)
         {
@@ -203,7 +203,7 @@ namespace AntSim
         m.noProtein = (byte)(!forPrey && s.seekProtein && !(place >= 0 && sources[place].kind == ForageSource::Protein) && a.rng.NextFloat() < s.proteinRefuse * (1.0f - m.proteinSeen) ? 1 : 0);
         if (m.called != 0) m.noProtein = 0;
         if (m.noProtein != 0 && m.want == ForageSource::Protein) { m.want = ForageSource::Sugar; m.hunt = 0; }
-        b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
+        b.desiredVolume = DesiredVolume(m.desire, m.called != 0 && sources[m.called - 1].treat != 0 ? 1.0f : m.hungerSeen); // für Honig ist immer noch Platz
         if (m.want != ForageSource::Water) b.trips += 1.0f; // Sammelgänge machen zur Sammlerin, Trinken nicht
         minds[i] = m; bio[i] = b;
     }
@@ -262,6 +262,7 @@ namespace AntSim
         if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
         // Große Beute kann niemand allein heimtragen: fast jede Finderin legt eine Spur und ruft, bis genug daran sitzen
         if (src.big != 0 && s.bigPrey && s.callGroup > 0.0f) return a.rng.NextFloat() < s.layBigPrey * math::saturate(2.0f - 2.0f * (float)src.drinkers / math::max(1.0f, s.callCrowd));
+        if (src.treat != 0 && s.treatGroup > 0.0f) return a.rng.NextFloat() < math::saturate(2.0f - 2.0f * (float)src.drinkers / math::max(60.0f, s.treatShare * (float)minds.Length()));
         float q = s.layChance;
         if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), src.big != 0 && s.bigPrey ? 1.0f : m.proteinSeen); // große Beute: ruft immer Hilfe
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
@@ -814,6 +815,7 @@ namespace AntSim
             s.pos = it.pos; s.radius = math::max(1.0f, it.reach);
             s.amount = it.amount;
             s.molar = it.molar;
+            s.treat = (byte)(it.kind == HabitatItem::SugarWater && w.Habitat.Treat() ? 1 : 0);
             s.kind = kind; s.item = k; s.plant = (byte)(it.kind == HabitatItem::Plant ? 1 : 0);
             if (s.plant != 0)
             {
@@ -1070,7 +1072,7 @@ namespace AntSim
         const ForagingSettings& s = w.Ants.Settings->foraging;
         const GridInfo& g = w.Soil.Grid;
         const NativeArray<Ant>& ants = w.Ants.Ants;
-        int outside = 0;
+        int outside = 0, guests = -1;
         // Social fasst alle Tiere an, dann gilt die Liste nicht
         const bool listed = collected && w.Tick % 20 != 1;
         const int count = listed ? (int)trackList.size() : ants.Length() - 1;
@@ -1121,14 +1123,22 @@ namespace AntSim
                 if (m.drank != 0 && m.want == ForageSource::Protein) m.vain = 0.0f;
                 else if (m.hunt != 0) m.vain += 1.0f;
                 m.hunt = 0; m.called = 0;
-                if (m.drank != 0 && m.lay != 0 && m.want == ForageSource::Protein && s.bigPrey && m.source >= 0 && m.source < Sources.Length() && Sources[m.source].big != 0 && Sources[m.source].amount > 1.0f)
+                const bool feast = m.drank != 0 && m.lay != 0 && m.want == ForageSource::Sugar && m.source >= 0 && m.source < Sources.Length() && Sources[m.source].treat != 0;
+                if (feast || (m.drank != 0 && m.lay != 0 && m.want == ForageSource::Protein && s.bigPrey && m.source >= 0 && m.source < Sources.Length() && Sources[m.source].big != 0 && Sources[m.source].amount > 1.0f))
                 {
-                    // Große Beute: sie rüttelt die Nächsten auf, und die laufen ihrer Spur nach
-                    int left = (int)math::round(s.callGroup * math::saturate(1.0f - (float)Sources[m.source].drinkers / math::max(1.0f, s.callCrowd)));
+                    if (feast && guests < 0) // so viele sind schon auf dem Weg zum Tropfen, trinken oder kommen zurück
+                    {
+                        guests = 0;
+                        for (int q = 1; q < ants.Length(); q++) if (Minds[q].called != 0 || (ants[q].state == AntState::Forage && Minds[q].want == ForageSource::Sugar && Minds[q].guide != ForageGuide::Search)) guests++;
+                    }
+                    // Große Beute oder frischer Honig: sie rüttelt die Nächsten auf, und die laufen ihrer Spur nach
+                    int left = (int)math::round((feast ? s.treatGroup : s.callGroup) * math::saturate(1.0f - (float)(feast ? guests : Sources[m.source].drinkers) / math::max(1.0f, feast ? math::max(60.0f, s.treatShare * (float)w.Ants.ActiveAnts()) : s.callCrowd)));
+                    if (feast) guests += left;
                     for (int j = 1; j < ants.Length() && left > 0; j++)
                     {
                         const int q = 1 + (j + i) % (ants.Length() - 1); // nicht immer dieselben
                         if (q == i || ants[q].state != AntState::Rest || Minds[q].called != 0 || (q < w.Ants.TaskState.Length() && w.Ants.TaskState[q].task != Task::Rest)) continue; // nur Müßige
+                        if (feast && w.Ants.Food[q].crop > s.goAgain * math::min(ForageView::DesiredVolume(Minds[q].desire, 1.0f), w.Motion.Food.Settings != nullptr ? w.Motion.Food.Settings->cropMax : 1e9f) * ants[q].size * ants[q].size * ants[q].size) continue; // satt: da passt kein Honig mehr hinein
                         if (math::cmax(math::abs(ants[q].cell - a.cell)) > (int)s.callRange) continue;
                         Minds[q].called = (byte)(m.source + 1); left--;
                     }

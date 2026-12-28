@@ -182,7 +182,7 @@ public:
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Zucker auffüllen", "Refill sugar"), TEXT("zucker"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Honigtropfen geben", "Give honey drop"), TEXT("zucker"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Wasser auffüllen", "Refill water"), TEXT("wasser"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Befeuchten", "Moisten"), TEXT("befeuchten"))]
 							]
