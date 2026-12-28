@@ -474,6 +474,18 @@ float duenn = smoothstep(0.004, 0.05, Dicke);
 Rau = lerp(0.34, 0.09, max(smoothstep(0.025, 0.09, Dicke), tropfen));
 Glanz = lerp(0.04, 0.255, max(smoothstep(0.025, 0.09, Dicke), tropfen));
 n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.7, duenn) * lerp(1.0, 0.25, smoothstep(0.15, 0.6, N.z)));
+// Wo das Wasser auf flachem Fels liegt, läuft es in feinen, dicht gedrängten Wellen. Glatt spiegelte es dort wie ein Kissen aus Folie (Lauf 5)
+float flach = smoothstep(0.12, 0.45, N.z) * (1.0 - tropfen);
+if (flach > 0.01)
+{
+	float2 fp = P.xy + float2(Zeit * 1.1, 0.0) + 0.05 * float2(w.R(P.yx * 6.0), w.R(P.xy * 7.0 + 5.0));
+	float2 fa = fp * float2(24.0, 15.0) + 90.0, fb = (P.xy + float2(Zeit * 0.7, 0.0)) * float2(47.0, 36.0) + 150.0;
+	float h0 = w.R(fa), h2 = w.R(fb);
+	float2 fg = float2(w.R(fa + float2(0.35, 0.0)) - h0, w.R(fa + float2(0.0, 0.35)) - h0) + 0.55 * float2(w.R(fb + float2(0.35, 0.0)) - h2, w.R(fb + float2(0.0, 0.35)) - h2);
+	n = normalize(n - float3(fg, 0.0) * 1.5 * flach);
+	Rau = max(Rau, 0.20 * flach);
+	Glanz *= 1.0 - 0.45 * flach;
+}
 // Luft im Wasser: feine, mitgezogene Schlieren, dazwischen einzelne kleine Blasen
 float luft = (1.0 - tropfen) * smoothstep(0.25, 0.95, Luft + 0.8 * (m - 0.5));
 float zieh = w.R(p * float2(34.0, 5.0)) * 0.6 + w.R(p * float2(70.0, 17.0)) * 0.4, korn = w.R(p * float2(55.0, 130.0));
@@ -560,9 +572,9 @@ float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
 float grau = dot(Foto, float3(0.30, 0.59, 0.11));
 float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
 c = lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
-// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27): Was heller ist als trockenes Gras, wird gedämpft
+// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27, noch in Lauf 5): Was heller ist als trockenes Gras, wird gedämpft
 float hell = dot(c, float3(0.30, 0.59, 0.11));
-return c * (min(hell, 0.20) + 0.40 * max(hell - 0.20, 0.0)) / max(hell, 1e-4);
+return c * (min(hell, 0.16) + 0.28 * max(hell - 0.16, 0.0)) / max(hell, 1e-4);
 """
 
 MATT = ("halm", "gras", "wedel", "kraut")

@@ -171,6 +171,7 @@ template <typename V> static void Walk(AntSystem& o, V& v)
     v("settleWait", o.settleWait);
     v("DigDemand", o.DigDemand);
     v("SimTime", o.SimTime);
+    v("EntrancesMissing", o.EntrancesMissing);
     v("Deepen", o.Deepen);
     v("soilTop", o.soilTop);
     v("queueOut", o.queueOut);

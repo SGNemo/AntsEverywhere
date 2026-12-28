@@ -394,7 +394,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; if (!passMemo) passMemo = std::make_shared<PassMemo>(); passMemo->Next((size_t)soil->Cells.Length()); j.passable = passMemo.get(); j.wetZone = soil->WetZone; j.p.galleryUp = s->galleryUp * math::sqrt(math::max(0.0f, World != nullptr ? (float)World->Clock.day : 0.0f) * math::sqrt((float)ActiveAnts() / 200.0f)); j.p.galleryOpen = 1.0f + ActiveAnts() / math::max(1.0f, math::lerp(math::min(8.0f, s->galleryCrew), s->galleryCrew, math::saturate(((float)ActiveAnts() - 60.0f) / 90.0f))); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.entrancesMissing = &EntrancesMissing; if (!passMemo) passMemo = std::make_shared<PassMemo>(); passMemo->Next((size_t)soil->Cells.Length()); j.passable = passMemo.get(); j.wetZone = soil->WetZone; j.p.galleryUp = s->galleryUp * math::sqrt(math::max(0.0f, World != nullptr ? (float)World->Clock.day : 0.0f) * math::sqrt((float)ActiveAnts() / 200.0f)); j.p.galleryOpen = 1.0f + ActiveAnts() / math::max(1.0f, math::lerp(math::min(8.0f, s->galleryCrew), s->galleryCrew, math::saturate(((float)ActiveAnts() - 60.0f) / 90.0f))); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -622,7 +622,12 @@ namespace AntSim
         int volume = Stats[AntStat::NestVolume];
         if (volume <= 0) return; // noch nicht gemessen
         float gain = Settings->tasks.tasksOn ? Settings->tasks.digDemandGain : 4.0f;
-        if (SecondEntrance.y < 0) DigDemand = math::saturate((1.0f - volume / NestTarget()) * gain);
+        if (SecondEntrance.y < 0)
+        {
+            const float full = volume / NestTarget();
+            DigDemand = math::saturate((1.0f - full) * gain);
+            if (EntrancesMissing > 0) DigDemand = math::max(DigDemand, Settings->entranceDemand * math::saturate((1.06f - full) / 0.06f)); // ein Aufstieg kostet kaum Platz
+        }
         else
         {
             // Zwei Nester: jedes braucht Platz für seine Bewohnerinnen
