@@ -747,6 +747,46 @@ namespace AntSim
 
     /// Seitengänge beginnen an der Wand von Gängen und Kammern, vor allem weit oben (Toffin 2009: Knospen, aus denen Gänge werden). Es sind immer
     /// so viele zugleich offen, wie Gräberinnen da sind.
+    /// Enge Nebeneingänge weiten: Der Aufstieg kommt nur als Spalt von 1 x 3 mm ans Licht, durch den sich kaum eine Ameise zwängt.
+    /// Ringsum wird vorgezeichnet, die Gräberinnen räumen es nach und nach weg.
+    void NestFieldJob::WidenDoors(const std::vector<int3>& doors)
+    {
+        const int r = (int)math::ceil(p.entranceWide) + 1;
+        for (const int3& door : doors)
+        {
+            // Mitte und Größe der Öffnung, so weit der Himmel hineinscheint
+            int open = 0, sx = 0, sz = 0;
+            for (int dz = -4; dz <= 4; dz++) for (int dx = -4; dx <= 4; dx++)
+            {
+                const int3 o = door + int3(dx, 0, dz);
+                if (!grid.InBounds(o) || heightMap[grid.Column(o)] >= initialHeight[grid.Column(o)] - 2) continue;
+                open++; sx += o.x; sz += o.z;
+            }
+            if ((float)open >= 0.8f * 3.1416f * p.entranceWide * p.entranceWide) continue; // weit genug
+            bool busy = false; // das Vorgezeichnete erst wegräumen, sonst wandert die Mitte und das Loch wird zum Krater
+            for (int dz = -5; dz <= 5 && !busy; dz++) for (int dx = -5; dx <= 5 && !busy; dx++) for (int dy = 0; dy <= 4 && !busy; dy++)
+            {
+                const int3 o = int3(door.x + dx, initialHeight[grid.Column(door)] - dy, door.z + dz);
+                busy = grid.InBounds(o) && cells[grid.Index(o)] == CellType::Soil && exitMark[grid.Index(o)] == (byte)(AntUtil::DirIndex(int3(0, 1, 0)) + 1);
+            }
+            if (busy) { digPher[grid.Index(door)] = math::max(digPher[grid.Index(door)], 6.0f); pherBlock[grid.Index(door) / PherBlock] = 1; continue; }
+            const int3 mid = open > 0 ? int3((sx + open / 2) / open, door.y, (sz + open / 2) / open) : door;
+            for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++)
+            {
+                const int3 o = mid + int3(dx, 0, dz);
+                if ((float)(dx * dx + dz * dz) > p.entranceWide * p.entranceWide || !grid.InBounds(o)) continue;
+                const int H = initialHeight[grid.Column(o)];
+                for (int y = math::min(grid.size.y, H) - 1; y >= math::max(1, H - 4); y--)
+                {
+                    const int k = grid.Index(int3(o.x, y, o.z));
+                    if (cells[k] == CellType::Soil && exitMark[k] == 0 && !SoilWater::InWetZone(grid, wetZone, int3(o.x, y, o.z))) exitMark[k] = (byte)(AntUtil::DirIndex(int3(0, 1, 0)) + 1);
+                }
+            }
+            digPher[grid.Index(door)] = math::max(digPher[grid.Index(door)], 6.0f);
+            pherBlock[grid.Index(door) / PherBlock] = 1;
+        }
+    }
+
     void NestFieldJob::StartGalleries(int count)
     {
         if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= 0.0f || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
@@ -843,6 +883,7 @@ namespace AntSim
         if (sum <= 0.0f) return;
         // Weitere Eingänge kommen nach und nach dazu (Leckie 2025, 200 Tiere: 3 bis 4 nach einem Tag, 8 nach sieben): ein flacher Gang steigt schräg auf
         const int entrances = (int)math::min(8.0f, 1.0f + p.galleryUp);
+        if (p.entranceWide > 0.0f) WidenDoors(doors);
         if (entrancesMissing != nullptr) *entrancesMissing = math::max(0, entrances - (int)doors.size());
         // Fehlen mehrere, steigen zwei zugleich auf: sonst hält ein steckengebliebener Aufstieg alle weiteren tagelang auf
         bool started = false;

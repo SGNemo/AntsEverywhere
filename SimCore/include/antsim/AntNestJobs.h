@@ -116,6 +116,7 @@ namespace AntSim
         /// Verlassene Gang-Enden werden zur Kammer (höchstens eins je Durchlauf).
         void FindAbandonedTip(int count);
         void FindNiche(int count);
+        void WidenDoors(const std::vector<int3>& doors);
         void StartGalleries(int count);
         void Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot);
         int Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n);

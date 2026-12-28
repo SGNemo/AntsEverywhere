@@ -213,6 +213,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.dumpSide") { ants.dumpSide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.entranceAvoid") { ants.entranceAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.entranceClear") { ants.entranceClear = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.entranceWide") { ants.entranceWide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.clearDig") { ants.clearDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.maxCarryTime") { ants.maxCarryTime = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.trappedDrop") { ants.trappedDrop = (float)std::atof(v.c_str()); return true; }
@@ -1008,6 +1009,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "dumpSide") { ants.dumpSide = (float)std::atof(v.c_str()); return true; }
     if (k == "entranceAvoid") { ants.entranceAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "entranceClear") { ants.entranceClear = (float)std::atof(v.c_str()); return true; }
+    if (k == "entranceWide") { ants.entranceWide = (float)std::atof(v.c_str()); return true; }
     if (k == "clearDig") { ants.clearDig = (float)std::atof(v.c_str()); return true; }
     if (k == "maxCarryTime") { ants.maxCarryTime = (float)std::atof(v.c_str()); return true; }
     if (k == "trappedDrop") { ants.trappedDrop = (float)std::atof(v.c_str()); return true; }
@@ -1803,6 +1805,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
     if (k == "ants.entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
     if (k == "ants.entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "ants.entranceWide") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceWide); out = b; return true; }
     if (k == "ants.clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
     if (k == "ants.maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
     if (k == "ants.trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
@@ -2598,6 +2601,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
     if (k == "entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
     if (k == "entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "entranceWide") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceWide); out = b; return true; }
     if (k == "clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
     if (k == "maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
     if (k == "trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
@@ -3393,6 +3397,7 @@ std::vector<std::string> SettingNames()
         "ants.dumpSide",
         "ants.entranceAvoid",
         "ants.entranceClear",
+        "ants.entranceWide",
         "ants.clearDig",
         "ants.maxCarryTime",
         "ants.trappedDrop",
@@ -4196,6 +4201,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "dumpSide = " "%g" "\n", (double)ants.dumpSide); r += b;
     std::snprintf(b, sizeof b, "entranceAvoid = " "%g" "\n", (double)ants.entranceAvoid); r += b;
     std::snprintf(b, sizeof b, "entranceClear = " "%g" "\n", (double)ants.entranceClear); r += b;
+    std::snprintf(b, sizeof b, "entranceWide = " "%g" "\n", (double)ants.entranceWide); r += b;
     std::snprintf(b, sizeof b, "clearDig = " "%g" "\n", (double)ants.clearDig); r += b;
     std::snprintf(b, sizeof b, "maxCarryTime = " "%g" "\n", (double)ants.maxCarryTime); r += b;
     std::snprintf(b, sizeof b, "trappedDrop = " "%g" "\n", (double)ants.trappedDrop); r += b;
