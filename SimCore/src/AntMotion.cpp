@@ -494,7 +494,14 @@ namespace AntSim
             along -= up * math::dot(along, up);
             const float d = math::length(along);
             court = d > 0.05f && d < 1.2f;
-            if (court && math::dot(heading, along / d) < 0.85f) heading = RotateToward(heading, along / d, 1.5f * dt);
+            // Im Gedränge versperren Nachbarinnen die Drehung: Maßstab ist der ganze Leib, und sie weicht dabei etwas zurück, bis sie Platz hat
+            const float faces = math::dot(math::normalizesafe(b.head - b.gaster, heading), along / math::max(1e-4f, d));
+            if (court && math::min(faces, math::dot(heading, along / d)) < 0.85f)
+            {
+                heading = RotateToward(heading, along / d, 4.0f * dt);
+                const float3 np = b.thorax - along / d * (0.15f * dt);
+                if (faces < 0.5f && d < 0.5f && math::distance(np, logical) < 0.3f * s) b.thorax = np;
+            }
         }
 
         // ---- Brust verfolgt das Ziel mit begrenzter Drehrate ---------------------------------------
@@ -502,7 +509,7 @@ namespace AntSim
         toAim -= up * math::dot(toAim, up) * 0.7f; // vorwiegend in der Lauffläche
         float dist = math::length(toAim);
         float3 pace = float3::zero(); // gewollte Geschwindigkeit
-        if (!social && (walking || dist > (court ? 0.35f : 0.12f) * s))
+        if (!social && (walking || dist > (court ? 0.5f : 0.12f) * s))
         {
             float3 want = dist > 1e-5f ? toAim / dist : heading;
             // Drehrate: normal ~5 rad/s, schneller wenn der Körper weit hinter dem Ziel ist
