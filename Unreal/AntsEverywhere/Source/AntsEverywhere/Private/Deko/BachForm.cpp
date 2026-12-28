@@ -96,7 +96,7 @@ namespace Deko
 				float e = Edge(h, cx, cz);
 				if (e > Under) continue;
 				// Wasserlinie mit kleinen Buchten: Der Rand des Bachs ist im Kern glatt
-				e += m::saturate(1.0f + e / 2.5f) * (0.75f * AntSim::noise::cnoise(float2(cx * 0.33f + 5.0f, cz * 0.33f)) + 0.45f * AntSim::noise::cnoise(float2(cx * 0.85f, cz * 0.85f + 9.0f)) + 0.15f);
+				e += m::saturate(1.0f + e / 2.5f) * (0.75f * AntSim::noise::cnoise(float2(cx * 0.33f + 5.0f, cz * 0.33f)) + 0.60f * AntSim::noise::cnoise(float2(cx * 0.85f, cz * 0.85f + 9.0f)) + 0.15f);
 				const Spot s = Near(h, cx, cz);
 				// Das Bett fällt vom Rand her flach ab, höchstens 0,5 je Zelle: an einer steilen Wand zöge sich das Kieselbild in die Länge
 				const float flat = 0.5f * m::max(0.0f, -e) / m::max(0.5f, s.depth);
@@ -111,7 +111,9 @@ namespace Deko
 					const float2 d = (g.origin.xz() + float2(cx, cz) * g.cell - out.fall.xz() - herd) / float2(0.30f, 0.22f);
 					wulst = m::max(wulst, 0.55f * m::exp(-m::dot(d, d)));
 				}
-				const float rise = wulst + 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
+				// Der Randbogen ist nicht überall gleich hoch: Als durchgehende glatte Lippe wirkte er wie ein Wulst aus Gelee (Runde 27)
+				const float lippe = m::saturate(0.45f + 0.9f * AntSim::noise::cnoise(float2(cx * 0.55f + 21.0f, cz * 0.55f + 4.0f)));
+				const float rise = wulst + 0.16f * lippe * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
 				out.pos.push_back(g.origin + float3(cx, s.level + rise, cz) * g.cell);
 				out.normal.push_back(float3(0, 0, 0));
 				out.tief.push_back(float2(depth, e * g.cell));

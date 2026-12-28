@@ -38,7 +38,8 @@ namespace Deko
 		"SM_Streu_A", "SM_Streu_B", "SM_Streu_C", "SM_Streu_D", "SM_Streu_E", "SM_Streu_F", "SM_Streu_G", "SM_Streu_H",
 		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G",
 		"SM_Broesel_A", "SM_Broesel_B", "SM_Broesel_C",
-		"SM_Erdstueck_A", "SM_Erdstueck_B", "SM_Erdstueck_C", "SM_Erdstueck_D" };
+		"SM_Erdstueck_A", "SM_Erdstueck_B", "SM_Erdstueck_C", "SM_Erdstueck_D",
+		"SM_Flechten_A", "SM_Flechten_B", "SM_Flechten_C", "SM_Flechten_D", "SM_Flechten_E", "SM_Flechten_F", "SM_Flechten_G", "SM_Flechten_H", "SM_Flechten_I", "SM_Flechten_J", "SM_Flechten_K", "SM_Flechten_L", "SM_Flechten_Stamm" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -66,7 +67,8 @@ namespace Deko
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel",
-		"krume", "krume", "krume", "krume", "krume", "krume", "krume" };
+		"krume", "krume", "krume", "krume", "krume", "krume", "krume",
+		"flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte", "flechte" };
 
 	namespace
 	{
@@ -223,9 +225,29 @@ namespace Deko
 			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
 			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
 			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
-			const bool wet = e < 3.4f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
+			const bool wet = e < 5.0f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
 			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.03f + 0.18f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
+			out.push_back(q);
+		}
+		// ---- Splitt und Krümel genau auf der Wasserlinie, ringsum: Sonst endet das Wasser an einer glatten Lippe aus Erde
+		Rng fein{ 90533u };
+		for (int i = 0; i < 9000; i++)
+		{
+			const AntSim::StreamPoint& p = h.Stream[(size_t)(fein.Next() * (float)(h.Stream.size() - 1))];
+			const float a = TwoPi * fein.Next(), r = p.half * 0.7f + 7.0f * fein.Next();
+			const float x = p.pos.x + 0.5f + r * std::cos(a), z = p.pos.z + 0.5f + r * std::sin(a);
+			const float r1 = fein.Next(), r2 = fein.Next(), r3 = fein.Next(), r4 = fein.Next(), r5 = fein.Next();
+			if (!gr.Inside(x, z)) continue;
+			const int col = gr.Column(x, z);
+			const float e = h.StreamEdge[col];
+			if (e < -1.6f || e > 3.2f || r1 > m::exp(-m::abs(e - 0.4f) / 1.1f)) continue;
+			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue;
+			const float size = 0.045f + 0.075f * r2 * r2;
+			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
+			const bool erde = e > 0.3f && r3 > 0.62f;
+			Inst q = Place(gr, erde ? (r3 > 0.8f ? KrumeA : KrumeB) : r3 < 0.2f ? KiesA : r3 < 0.42f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.10f + 0.75f * r5 + (erde ? 0.0f : 1.0f), size * 0.6f, 0.6f, size * 0.10f);
+			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.8f);
 			out.push_back(q);
 		}
 		if (h.DecoBodies.size() != h.Deco.size() + 1) return;
@@ -292,20 +314,35 @@ namespace Deko
 		}
 	}
 
+	void Flechten(std::vector<Inst>& all, size_t from)
+	{
+		for (size_t i = from, n = all.size(); i < n; i++)
+		{
+			Inst q = all[i];
+			if (q.tint > 1.0f) continue; // steht im Spritzwasser
+			if (q.mesh >= FelsA && q.mesh <= FelsF) q.mesh += FlechtenA - FelsA;
+			else if (q.mesh >= FelsG && q.mesh <= FelsL) q.mesh += FlechtenA + 6 - FelsG;
+			else if (q.mesh == Stamm) q.mesh = FlechtenStamm;
+			else continue;
+			all.push_back(q);
+		}
+	}
+
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
 	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
-	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, float3& up)
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, float3& up, bool anfang)
 	{
 		const AntSim::GridInfo& g = w.Soil.Grid;
-		const int cx = column % g.size.x, cz = column / g.size.x, mid = w.Soil.HeightMap[column];
+		auto H = [&](int x, int z) { const int k = x + g.size.x * z; return anfang ? w.Soil.InitialHeight[k] - 1 : w.Soil.HeightMap[k]; };
+		const int cx = column % g.size.x, cz = column / g.size.x, mid = H(cx, cz);
 		float s = 0, sh = 0, sx = 0, sz = 0, sxx = 0, szz = 0;
 		for (int dz = -2; dz <= 2; dz++)
 			for (int dx = -2; dx <= 2; dx++)
 			{
 				const int x = cx + dx, z = cz + dz;
 				if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
-				const int h = w.Soil.HeightMap[x + g.size.x * z];
+				const int h = H(x, z);
 				if (h < mid - 4 || h > mid + 4) continue;
 				const float k = (float)((3 - std::abs(dx)) * (3 - std::abs(dz)));
 				s += k; sh += k * (float)(h + 1);
@@ -315,16 +352,30 @@ namespace Deko
 		height = sh / s;
 		const float ax = sxx > 0 ? sx / sxx : 0.0f, az = szz > 0 ? sz / szz : 0.0f;
 		up = m::normalize(float3(-ax, 1.0f, -az));
-		float passt = 1.0f;
-		for (int k = 0; k < 8 && rand > 0.0f; k++)
+		if (rand <= 0.0f) return 1.0f;
+
+		// Kein Fleck darf in der Luft hängen: Ameisen sind 1 mm hoch, im PC-Lauf 5 lagen schwebende Krümel auf ihren Köpfen. Erst
+		// kleiner machen, wo er mehr als gut 1 mm absteht, dann den Rest so weit absenken, dass er höchstens 0,75 mm absteht.
+		constexpr int Ringe = 6;
+		auto Luft = [&](float r, int k) // so viele Zellen hängt der Fleck dort über der Erde (negativ: steckt darin)
 		{
-			const float dx = rand * std::cos(0.7853982f * (float)k), dz = rand * std::sin(0.7853982f * (float)k);
+			const float dx = r * std::cos(0.5235988f * (float)k), dz = r * std::sin(0.5235988f * (float)k);
 			const int x = cx + (int)std::lround(dx), z = cz + (int)std::lround(dz);
-			if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
-			const float fehl = std::fabs(height + ax * dx + az * dz - (float)(w.Soil.HeightMap[x + g.size.x * z] + 1));
-			passt = m::min(passt, 1.15f / m::max(1.15f, fehl)); // bis gut 1 mm merkt man nichts
-		}
-		return m::max(passt, 0.35f);
+			return x < 0 || z < 0 || x >= g.size.x || z >= g.size.z ? 0.0f : height + ax * dx + az * dz - (float)(H(x, z) + 1);
+		};
+		float passt = 1.0f, hoch = 0.0f;
+		for (int ring = Ringe; ring >= 1; ring--)
+			for (int k = 0; k < 12; k++)
+			{
+				const float luft = Luft(rand * (float)ring / Ringe, k);
+				if (luft > 1.25f) passt = m::min(passt, (float)(ring - 1) / Ringe);
+				else if (luft < -1.15f) passt = m::min(passt, m::max(0.35f, -1.15f / luft));
+			}
+		if (passt < 0.3f) return 0.0f;
+		for (int ring = 0; ring <= Ringe; ring++)
+			for (int k = 0; k < 12; k++) hoch = m::max(hoch, Luft(rand * passt * (float)ring / Ringe, k));
+		height -= m::max(0.0f, hoch - 0.75f);
+		return passt;
 	}
 
 	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out)
@@ -493,8 +544,57 @@ namespace Deko
 					const float h = gr.Height(x, z), e = 3.0f * s;
 					const float2 k(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
 					if (m::max(std::fabs(k.x), std::fabs(k.y)) > 0.9f) continue;
-					out.push_back(Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f));
+					Inst fleck = Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f);
+					if (fleck.column >= 0)
+					{
+						float hoehe;
+						fleck.scale *= Aushub(w, fleck.column, Fleckrand(fleck.mesh) * s / gr.g.cell, hoehe, fleck.up, true);
+						if (fleck.scale <= 0.0f) continue;
+						fleck.pos.y = m::min(fleck.pos.y, gr.g.origin.y + hoehe * gr.g.cell - 0.005f);
+					}
+					out.push_back(fleck);
 				}
+		}
+
+		// ---- Zwischen den Flecken, am Fuß der Steine und unter lockerem Moos blieb glatte dunkle Erde stehen: kleinere Flecken füllen sie.
+		// Einzelne Lücken bleiben (eigene Zufallsfolge)
+		{
+			const int nx = (int)W, nz = (int)D;
+			std::vector<unsigned char> voll((size_t)(nx * nz), 0);
+			// Gedeckt ist nur, wo der ebene Fleck auch über der Erde liegt: Kleine Buckel stießen glatt und dunkel durch ihn hindurch
+			auto Decke = [&](float x, float z, float r, const Inst* f)
+			{
+				for (int j = m::max(0, (int)(z - r)); j <= m::min(nz - 1, (int)(z + r)); j++)
+					for (int i = m::max(0, (int)(x - r)); i <= m::min(nx - 1, (int)(x + r)); i++)
+					{
+						const float2 q((float)i + 0.5f - x, (float)j + 0.5f - z);
+						if (q.x * q.x + q.y * q.y > r * r) continue;
+						if (f && (f->pos.y - gr.g.origin.y) / gr.g.cell - (f->up.x * q.x + f->up.z * q.y) / f->up.y < gr.Height(x + q.x, z + q.y) - 0.06f) continue;
+						voll[(size_t)(i + nx * j)] = 1;
+					}
+			};
+			for (const Inst& i : out)
+				if (i.height >= 0.0f && Fleckrand(i.mesh) > 0.0f) { const float3 c = (i.pos - gr.g.origin) / gr.g.cell; Decke(c.x, c.z, Fleckrand(i.mesh) / gr.g.cell * 0.9f * i.scale, &i); }
+			Rng lr{ 66029u };
+			for (int k = 0; k < 26000; k++)
+			{
+				const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next(), r6 = lr.Next();
+				const float2 at = gr.At(r1, r2);
+				const float x = at.x, z = at.y;
+				const int i = (int)x, j = (int)z;
+				if (i < 0 || j < 0 || i >= nx || j >= nz || voll[(size_t)(i + nx * j)] || GravelAt(r1, r2) > 0.55f || NestDist(x, z) < 8.0f) continue;
+				const float s = 0.30f + 0.32f * r3;
+				if (r6 < 0.08f || !gr.Free(x, z, 2.6f * s) || gr.Edge(x, z) < 4.0f * s || w.Habitat.Liquid[gr.Column(x, z)] != 0) { Decke(x, z, 0.8f, nullptr); continue; }
+				const float h = gr.Height(x, z), e = m::max(1.0f, 3.0f * s);
+				const float2 b(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
+				const float buckel = m::max(std::fabs(b.x), std::fabs(b.y));
+				if (buckel > 1.6f) continue;
+				const float klein = s * (1.0f - 0.35f * m::saturate(buckel - 0.5f));
+				out.push_back(Place(gr, TeppichA + (int)(r4 * 2.999f), x, z, r5 * TwoPi, klein, r6, 0.05f, 1.0f, 0.004f));
+				const Inst neu = out.back();
+				Decke(x, z, 3.1f * klein, &neu);
+				Decke(x, z, 1.4f * klein, nullptr);
+			}
 		}
 
 		// ---- Vorrat für den Aushub ums Nest: kleinere Flecken, die erst erscheinen, wenn Erde ihre Säule deckt (eigene Zufallsfolge)
@@ -640,6 +740,7 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio) Flechten(out);
 		if (bio) // Moos wächst unter einem Blatt, nie hindurch, egal welche Regel es gesetzt hat
 		{
 			std::vector<float3> laub;

@@ -366,6 +366,7 @@ grund *= 1.0 + 0.72 * clamp(ringe, -1.0, 1.4) * smoothstep(0.02, 0.16, Tief.x);
 float weg = hit + tiefe;
 // Tiefe: Rot geht zuerst verloren, das Wasser selbst ist leicht olivbraun. In der Mitte des Tümpels verschwindet der Grund.
 float3 durch = exp(-Schluck * weg);
+durch *= lerp(1.0, 0.66, smoothstep(0.10, 0.50, Tief.x)); // im tiefen Becken kommt weniger Licht am Grund an als am flachen Ufer
 float3 bild = (0.80 * grund * durch + float3(0.013, 0.015, 0.009) * (1.0 - durch.g)) * (1.0 - 0.9 * pow(1.0 - saturate(dot(n, V)), 5.0));
 Rough = 0.025;
 // Bei ganz flachem Blick spiegelt Wasser fast alles. Im Spiel ist das nur der grelle Himmel, davor fehlen Halme und Stämme im Spiegelbild:
@@ -401,10 +402,10 @@ if (viel > 0.004)
 		float bl = dot(bd, bd);
 		if (bl > 1.0 || leben > 0.96) continue;
 		float saum = smoothstep(0.50, 0.97, bl);
-		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.28 * saum * smoothstep(1.0, 0.97, bl));
+		bild = lerp(bild * 1.05 + 0.012, float3(0.42, 0.45, 0.45), 0.30 * (0.25 + 0.75 * z1.x * z1.x) * saum * smoothstep(1.0, 0.97, bl));
 		NormalWS = normalize(float3(bd * 0.85, sqrt(max(1.0 - 0.72 * bl, 0.05))));
 		float2 fleck = bd - float2(-0.38, 0.26); // Fenster zum Himmel auf der Kuppe
-		bild += 0.55 * exp(-dot(fleck, fleck) / 0.018);
+		bild += 0.55 * (0.2 + 0.8 * z1.y) * exp(-dot(fleck, fleck) / 0.018);
 	}
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
@@ -498,11 +499,12 @@ Versatz *= min(1.0, lerp(0.13, 0.42, frei) / max(length(Versatz), 1e-4)) * smoot
 // An den runden Rändern lenkt das Wasser den Blick zur Seite: dort wird es dunkler. Dickes Wasser schluckt etwas Rot.
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);
-Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
+Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * lerp(1.0, 0.62, tropfen * smoothstep(0.0, 0.8, N.z)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
 // Ein dünner Film auf nassem Stein ist fast unsichtbar. Erst wo sich das Wasser sammelt, sieht man es: So hat die Schicht keinen Umriss wie Folie
 Deckung = smoothstep(0.0, 0.8, Rand) * max(smoothstep(0.014, 0.060, Dicke), tropfen);
 // Im Spiel brennt ein Weiß von 0,6 im Sonnenlicht völlig aus (PC-Runde 24), darum deutlich dunkler als in der Vorschau nötig
-return float3(0.30, 0.325, 0.33) * weiss;
+// Ein Tropfen ist eine Kugellinse: Er zeigt die Welt auf dem Kopf, unten den hellen Himmel, oben den dunklen Grund
+return float3(0.30, 0.325, 0.33) * weiss + float3(0.115, 0.125, 0.13) * tropfen * smoothstep(0.10, 0.85, -N.z) * smoothstep(0.15, 0.55, nv);
 """
 SCHIRM_HLSL = r"""
 float3 v = mul(float4(Versatz, 0.0), ResolvedView.TranslatedWorldToView).xyz;
@@ -518,12 +520,23 @@ if (Uv.y < 2.0)
 	float welle = sin(Uv.y * 24.0 + Zeit * 50.0 + 3.0 * sin(Uv.x * 5.0) + 1.5 * sin(Uv.y * 9.0 + Zeit * 13.0)) + 0.5 * sin(Uv.y * 53.0 + Zeit * 83.0 + 9.0 * Uv.x);
 	// dazu pendelt der ganze Strahl leicht, oben fest, unten mehr
 	float pendel = smoothstep(0.35, 0.80, Farbe.b) * (1.0 - smoothstep(0.3, 0.7, abs(N.z)));
+	// Nach unten hin schnüren sich die Strahlen ein: Lange Hälse, dazwischen kurze dicke Perlen
+	float perle = pow(0.5 + 0.5 * sin(Uv.y * 31.0 + Zeit * 57.0 + 2.2 * sin(Uv.x * 9.0) + 1.2 * sin(Uv.y * 7.0 + Zeit * 11.0)), 3.0);
+	stark *= 0.030;
 	float3 weht = float3(0.4 * sin(Zeit * 7.0 + 4.0 * Uv.x), sin(Zeit * 9.0 + 5.0 * Uv.x + 1.3 * sin(Zeit * 2.3)), 0.0) * 0.012 * pendel;
-	return float3(N.x, N.y, 0.0) * 0.017 * stark * welle + weht;
+	return float3(N.x, N.y, 0.0) * stark * (0.35 * welle + 1.7 * perle - 0.75) + weht;
 }
 float nr = floor(Farbe.r * 63.0 + 0.5), h1 = frac(sin(nr * 12.99) * 43758.5), lauf = Zeit * (1.1 + 0.9 * h1) + 7.0 * h1;
 float t = frac(lauf) * 1.7, runde = fmod(floor(lauf), 89.0);
 float3 r = frac(sin(float3(nr * 7.1 + runde * 3.7, nr * 3.3 + runde * 11.9, nr * 5.9 + runde * 6.1)) * 43758.5);
+if (Farbe.g > 0.001)
+{
+	// Grün = Fallhöhe / 3 cm: Dieser Tropfen löst sich von der Felskante, schwillt dort erst an und fällt dann, unterwegs in die Länge gezogen
+	float hoehe = 3.0 * Farbe.g, f = frac(Zeit * (0.45 + 0.35 * h1) + 7.0 * h1), reif = smoothstep(0.0, 0.45, f), s = max(f - 0.5, 0.0) * 4.6;
+	float weg = min(s * s * 0.55, hoehe);
+	if (weg >= hoehe) return float3(0.0, 0.0, 0.05) - N * 0.03; // unten angekommen: verschwindet in der Kante
+	return N * 0.016 * (reif - 1.0) + float3(0.0, 0.0, N.z * 0.010 * min(s, 2.0) - weg);
+}
 if (t > 1.0) return float3(0.0, 0.0, -0.4);   // Pause: unter Wasser
 float hoch = 0.06 + 0.40 * r.x * r.x;
 return float3(-0.05 - 0.35 * r.y * t, (r.z - 0.5) * 0.6 * t, hoch * 4.0 * t * (1.0 - t));
@@ -679,6 +692,41 @@ c = lerp(c, float3(0.085, 0.054, 0.033), 0.6 * nah * smoothstep(0.58, 0.80, 0.6 
 Rough = saturate(R[s] + 0.25 * nah * (mittel.x - 0.4));
 AO = saturate(Licht.r);                 // Teppich aus Krümeln: gebackenes Licht zwischen den Bröckchen, sonst 1
 return c * lerp(0.22, 1.0, AO);
+"""
+
+FLECHTE_HLSL = r"""
+// Flechten auf Felsen (Tools/Deko/flechten_backen.py): UV.x = Art + 0,1 + 0,8 * Ton. Je Art drei Farben: Lager und Fruchtkörper, Scholle, heller Rand
+const float3 Tief[4] = { float3(0.030, 0.026, 0.021), float3(0.013, 0.013, 0.010), float3(0.040, 0.034, 0.024), float3(0.150, 0.042, 0.008) };
+const float3 Mitte[4] = { float3(0.180, 0.184, 0.158), float3(0.145, 0.155, 0.062), float3(0.128, 0.148, 0.108), float3(0.200, 0.095, 0.020) };
+const float3 Licht[4] = { float3(0.290, 0.292, 0.258), float3(0.215, 0.225, 0.095), float3(0.215, 0.238, 0.180), float3(0.290, 0.155, 0.036) };
+struct FKornRauschen
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	// Rauschen (x) und seine Steigung (yzw)
+	float4 R(float3 p)
+	{
+		float3 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+		float a = H(i), b = H(i + float3(1,0,0)), c = H(i + float3(0,1,0)), e = H(i + float3(1,1,0));
+		float g = H(i + float3(0,0,1)), h = H(i + float3(1,0,1)), k = H(i + float3(0,1,1)), l = H(i + float3(1,1,1));
+		float x0 = lerp(lerp(a, b, u.x), lerp(c, e, u.x), u.y), x1 = lerp(lerp(g, h, u.x), lerp(k, l, u.x), u.y);
+		return float4(lerp(x0, x1, u.z), d.x * lerp(lerp(b - a, e - c, u.y), lerp(h - g, l - k, u.y), u.z),
+			d.y * lerp(lerp(c - a, e - b, u.x), lerp(k - g, l - h, u.x), u.z), d.z * (x1 - x0));
+	}
+} k;
+int s = clamp((int)UV.x, 0, 3);
+float ton = saturate((UV.x - (float)s - 0.1) / 0.8);
+float3 n = normalize(N), q = P + 100.0;
+//PIXEL
+float nah = saturate(1.3 - 150.0 * kPixel);
+float4 grob = k.R(q * 60.0), fein = k.R(q * 260.0 + 7.0);
+float3 g = (grob.yzw * 0.30 + fein.yzw * 0.45) * nah;
+NormalWS = normalize(n - 0.7 * (g - n * dot(g, n)));
+float t = saturate(ton + nah * (0.22 * (grob.x - 0.5) + 0.20 * (fein.x - 0.5)));
+float3 c = t < 0.55 ? lerp(Tief[s], Mitte[s], smoothstep(0.05, 0.55, t)) : lerp(Mitte[s], Licht[s], (t - 0.55) / 0.45);
+c *= 0.86 + 0.28 * k.R(q * 2.3).x;
+Rough = 0.90;
+AO = saturate(Ecke.r);
+return c * lerp(0.55, 1.0, AO);
 """
 
 GLAS_HLSL = r"""
@@ -1169,6 +1217,27 @@ def korn_material(h):
     return h["finish"](m)
 
 
+def flechte_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_flechte")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    m.set_editor_property("tangent_space_normal", False)
+    cu = _custom(h, m, FLECHTE_HLSL.replace("//PIXEL", PIXEL_HLSL), "Flechten", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -300), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(h["const1"](m, 0.25, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
 def polster_material(h):
     P = unreal.MaterialProperty
     m = h["new_material"]("M_Deko_polster")
@@ -1234,7 +1303,7 @@ def bach_material(h, tex):
         ("Fluss", _uv(h, m, 1, 80), ""),
         ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 160), ""),
         ("Fall", h["vector_param"](m, "Fall", (3.6, 7.5, 0.0), -900, 230), ""),
-        ("Schluck", h["vector_param"](m, "Schluck", (1.05, 0.98, 1.30), -900, 330), ""),
+        ("Schluck", h["vector_param"](m, "Schluck", (1.40, 1.31, 1.85), -900, 330), ""),
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 430), ""),
         ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 580), ""),
     ], [("NormalWS", 3), ("Rough", 1), ("Glanz", 1)])
@@ -1612,7 +1681,7 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 2
-    for key, bauen in (("korn", korn_material), ("polster", polster_material), ("wasserfall", fall_material)):
+    for key, bauen in (("korn", korn_material), ("flechte", flechte_material), ("polster", polster_material), ("wasserfall", fall_material)):
         try:
             mats[key] = bauen(h)
         except Exception as e:  # noqa: BLE001
@@ -1632,7 +1701,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "wurzel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "wurzel", "korn", "polster", "flechte"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
