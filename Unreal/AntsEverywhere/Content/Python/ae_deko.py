@@ -572,9 +572,9 @@ float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
 float grau = dot(Foto, float3(0.30, 0.59, 0.11));
 float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
 c = lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
-// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27): Was heller ist als trockenes Gras, wird gedämpft
+// Strohhalme und helle Blätter leuchteten in der Sonne fast weiß (PC-Runde 27, noch in Lauf 5): Was heller ist als trockenes Gras, wird gedämpft
 float hell = dot(c, float3(0.30, 0.59, 0.11));
-return c * (min(hell, 0.20) + 0.40 * max(hell - 0.20, 0.0)) / max(hell, 1e-4);
+return c * (min(hell, 0.16) + 0.28 * max(hell - 0.16, 0.0)) / max(hell, 1e-4);
 """
 
 MATT = ("halm", "gras", "wedel", "kraut")
