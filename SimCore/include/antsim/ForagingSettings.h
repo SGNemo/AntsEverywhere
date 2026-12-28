@@ -95,6 +95,8 @@ namespace AntSim
         float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund
         float smellFood = 18.0f;        // aus so vielen Zellen riecht sie Futter
         float sensePrey = 20.0f;        // ... und bemerkt ein Insekt (Geruch, Erschütterung, Bewegung; Annahme)
+        int detourAfter = 20;           // so viele Schritte ohne Fortschritt, dann läuft sie außen um das Hindernis vor der Beute (Annahme)
+        int detourSteps = 18;           // ... beim ersten Mal so viele Schritte zur Seite, danach mehr (Annahme), 0 = aus
         float smellWater = 40.0f;       // ... und feuchte Luft über Wasser (Annahme)
         float tubeSense = 100.0f;       // aus so vielen Zellen bemerkt sie die Öffnung zum zweiten Terrarium (Annahme)
         float tubeCurious = 0.35f;      // ... und geht je Richtungswahl (alle 1 bis 2 cm) mit dieser Chance hinein (Annahme)

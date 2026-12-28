@@ -458,7 +458,7 @@ namespace AntSim
         AntFood g = food[j];
         if (!Free(j, g, o) || o.state == AntState::Queen) return false;
         float capJ = Capacity(o);
-        bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
+        bool preyJ = BioOn() && a.state == AntState::Rest && Willing(j, o) && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
         if (!preyJ && (g.crop < Keeps(j) * capJ || g.crop / capJ < fillI + 0.2f || !Willing(j, o))) return false;
         return Reach(a.cell, o.cell); // der Weg durch die Luft zuletzt (teuerste Prüfung)
     }
@@ -642,7 +642,7 @@ namespace AntSim
         Ant a = ants[i];
         AntFood f = food[i];
         const float eager = p.begFed + (1.0f - p.begFed) * math::saturate(2.0f * math::max(1.0f - f.reserve, f.seen)); // unter Satten eilt es nicht
-        if (f.rng.NextFloat() >= p.solicitRate * interval * eager || ((!Willing(i, a) || f.crop < Keeps(i) * Capacity(a)) && !(BioOn() && protein[i] > 0.5f * p.larvaBite))) { food[i] = f; return false; }
+        if (f.rng.NextFloat() >= p.solicitRate * interval * eager || ((!Willing(i, a) || f.crop < Keeps(i) * Capacity(a)) && !(BioOn() && Willing(i, a) && protein[i] > 0.5f * p.larvaBite))) { food[i] = f; return false; }
         float fillI = f.crop / Capacity(a);
         int best = -1;
         float bestFill = fillI - 0.3f;

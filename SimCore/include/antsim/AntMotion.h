@@ -237,6 +237,7 @@ namespace AntSim
         float cropCapacity = 0;
         float begThreshold = 0;
         int contactOnly = 0;           // 1 = keine Nachbarsuche: Wegschieben und Fühler-Kontakt macht BodyCollideJob
+        const int* mate = nullptr;     // Partnerin beim Antippen auf der Straße (Encounters::Mate, -1 = keine)
         NativeArray<AntBody> bodies;
 
         void Execute(int i);
@@ -396,6 +397,7 @@ namespace AntSim
         NativeArray<AntBody> dst;
         const byte* unseen = nullptr; // AntMotion::Unseen (nullptr = alle sichtbar)
 
+        const int* mate = nullptr;     // Partnerin beim Antippen auf der Straße (Encounters::Mate, -1 = keine)
         void Execute(int i);
         /// Verschiebung, die das Teil ganz aus Sand/Glas holt (0 = steckt nicht drin); n = Boden-Normale an der Mitte.
         float3 SoilPush(const BodyPart& p, float3& n) const;

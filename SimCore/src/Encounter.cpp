@@ -52,11 +52,16 @@ namespace AntSim
             for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9; }
             last.assign((size_t)n, none);
         }
+        if ((int)Mate.size() != n) Mate.assign((size_t)n, -1);
         if ((int)head.size() != cg.Count()) { head.assign((size_t)cg.Count(), -1); busy.assign((size_t)cg.Count() / 64 + 1, 0); used.clear(); }
         next.resize((size_t)n, -1); // wird je Tick neu gefüllt
         now += (double)dt;
         tick++;
-        for (int i = 0; i < n; i++) Hold[(size_t)i] = math::max(0.0f, Hold[(size_t)i] - dt);
+        for (int i = 0; i < n; i++)
+        {
+            Hold[(size_t)i] = math::max(0.0f, Hold[(size_t)i] - dt);
+            if (Hold[(size_t)i] <= 0.0f) Mate[(size_t)i] = -1;
+        }
         if (hold <= 0.0f) return;
 
         // Nur wer gerade läuft und nicht ruht
@@ -122,6 +127,8 @@ namespace AntSim
                     const float t = hold * r.NextFloat(0.6f, 1.4f);
                     Hold[(size_t)i] = t;
                     Hold[(size_t)j] = t;
+                    Mate[(size_t)i] = j;
+                    Mate[(size_t)j] = i;
                     break;
                 }
             }

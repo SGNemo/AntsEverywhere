@@ -482,6 +482,12 @@ template <typename V> static void Walk(ForagerMind& o, V& v)
     v("called", o.called);
     v("vain", o.vain);
     v("heat", o.heat);
+    v("aim", o.aim);
+    v("stuck", o.stuck);
+    v("detours", o.detours);
+    v("beyond", o.beyond);
+    v("around", o.around);
+    v("closest", o.closest);
     v("last", o.last);
     v("block", o.block);
 }

@@ -25,6 +25,8 @@ namespace AntSim
 
         /// Restdauer des Halts je Ameise (s), 0 = kein Kontakt. Geschrieben je Tick vor dem Gang.
         std::vector<float> Hold;
+        /// Mit wem (Ameise, -1 = niemand), gilt solange Hold läuft. Nur für die Darstellung.
+        std::vector<int> Mate; // [nicht speichern]
         /// Zähler für Messungen: Begegnungen und davon mit Kontakt, schmal (bis 3 mm) und breit (ab 10 mm).
         long long Met[2] = {}, Touched[2] = {};
 

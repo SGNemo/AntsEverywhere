@@ -270,14 +270,24 @@ namespace AntSim
                     fPitch = -0.7f + 0.35f * busy * math::sin(ph2 * drum + 0.9f + sd * 1.7f) + 0.2f * AntLife::Drift(time * 0.9f, fk + 4u);
                 }
             }
-            else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.6f)
+            else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.36f * s)
             {
-                // zur anderen Ameise zeigen und schnell betrillern
-                float3 toC = b.contact - baseP;
-                float cy = math::atan2(math::dot(toC, hSide), math::dot(toC, headFwd));
-                yaw = sideSign * cy + 0.15f * math::sin(ph2 * 1.8f + sd);
-                fYaw = 0.05f;
-                fPitch = -0.3f + 0.25f * math::sin(ph2 * 2.6f + sd * 1.5f);
+                // Die Spitze trillert auf dem Kopf der anderen, erst reicht der Schaft hin, dann die Geißel (zwei Glieder mit Knick)
+                const float sl = RigLayout::Scape * s, fl = RigLayout::Funiculus * s;
+                float3 goal = b.contact + hSide * (sideSign * (0.022f + 0.014f * math::sin(ph2 * 1.8f + sd)) * s) + hUp * ((0.030f + 0.018f * math::sin(ph2 * 2.6f + sd * 1.5f)) * s);
+                float3 to = goal - baseP;
+                goal -= math::normalizesafe(to) * 0.035f * s; // auf der Haut, nicht in der Kopfmitte
+                to = goal - baseP;
+                const float want = math::length(to), len = math::clamp(want, math::abs(fl - sl) + 1e-3f, (sl + fl) * 0.995f);
+                const float3 line = math::normalizesafe(to, headFwd);
+                const float ca = math::clamp((sl * sl + len * len - fl * fl) / (2.0f * sl * len), -1.0f, 1.0f);
+                float3 bend = hUp + hSide * (sideSign * 0.6f);
+                bend = math::normalizesafe(bend - line * math::dot(bend, line), hUp);
+                const float3 dS = line * ca + bend * math::sqrt(1.0f - ca * ca);
+                const float3 dF = math::normalizesafe(line * len - dS * sl, line);
+                auto angles = [&](float3 d, float& y, float& p) { y = math::atan2(math::dot(d, hSide) * sideSign, math::dot(d, headFwd)); p = math::asin(math::clamp(math::dot(d, hUp), -1.0f, 1.0f)); };
+                angles(dS, yaw, pitch);
+                angles(dF, fYaw, fPitch);
             }
             else if (grooming && (sideSign > 0.0f) == (g.groomSide > 0))
             {
@@ -301,7 +311,7 @@ namespace AntSim
             // Den Zielwinkeln weich nachlaufen (kritisch gedämpfte Feder): Wechsel der Haltung ohne Sprung
             const float4 want(math::clamp(yaw, -0.7f, 1.9f), math::clamp(pitch, -0.9f, 1.2f), fYaw, fPitch);
             if (F.init == 0) { F.ang = want; F.vel = float4::zero(); F.init = 1; }
-            const float w = 28.0f, ex = math::exp(-w * dt);
+            const float w = g.tap != 0 ? 45.0f : 28.0f, ex = math::exp(-w * dt);
             const float4 off = F.ang - want, tmp = (F.vel + off * w) * dt;
             F.vel = (F.vel - tmp * w) * ex;
             F.ang = want + (off + tmp) * ex;

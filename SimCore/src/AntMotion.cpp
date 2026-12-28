@@ -431,6 +431,11 @@ namespace AntSim
             }
         }
         bool social = b.act != FoodRole::None && b.act != FoodRole::Groomed;
+        if (g.tap != 0 && mate != nullptr && mate[i] >= 0 && mate[i] < prev.Length() && prev[mate[i]].init != 0)
+        {
+            b.contact = prev[mate[i]].head;
+            b.contactDist = math::distance(b.head, b.contact);
+        }
         bool court = false; // sitzt bei der Königin und sieht sie an
         if (social)
         {
@@ -464,6 +469,20 @@ namespace AntSim
             }
             b.contact = target;
         }
+        else if ((!walking || g.tap != 0) && i != 0 && (g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.act == FoodRole::None && b.contactDist < 0.45f * s)
+        {
+            // Begegnung im Stehen: Sie wendet sich der anderen zu und geht so nah heran, dass die Fühler ihren Kopf erreichen
+            float3 to = b.contact - b.thorax;
+            to -= up * math::dot(to, up);
+            const float3 aim = math::normalizesafe(to, heading);
+            heading = RotateToward(heading, aim, 6.0f * dt);
+            const float gap = b.contactDist - 0.17f * s;
+            if (gap > 0.02f * s && math::dot(heading, aim) > 0.5f)
+            {
+                const float3 np = b.thorax + aim * math::min(0.5f * gap, 0.8f * dt);
+                if (math::distance(np, logical) < 0.35f * s) b.thorax = np;
+            }
+        }
         else if (!walking && i != 0 && a.state == AntState::Rest && b.act == FoodRole::None && prev.Length() > 0 && prev[0].init != 0 && ants[0].state == AntState::Queen)
         {
             // Hofstaat: Wer dicht bei der Königin sitzt, dreht sich ihr langsam zu (Kopf zu ihrem Leib, nicht zu ihrer Mitte)
@@ -475,7 +494,14 @@ namespace AntSim
             along -= up * math::dot(along, up);
             const float d = math::length(along);
             court = d > 0.05f && d < 1.2f;
-            if (court && math::dot(heading, along / d) < 0.85f) heading = RotateToward(heading, along / d, 1.5f * dt);
+            // Im Gedränge versperren Nachbarinnen die Drehung: Maßstab ist der ganze Leib, und sie weicht dabei etwas zurück, bis sie Platz hat
+            const float faces = math::dot(math::normalizesafe(b.head - b.gaster, heading), along / math::max(1e-4f, d));
+            if (court && math::min(faces, math::dot(heading, along / d)) < 0.85f)
+            {
+                heading = RotateToward(heading, along / d, 4.0f * dt);
+                const float3 np = b.thorax - along / d * (0.15f * dt);
+                if (faces < 0.5f && d < 0.5f && math::distance(np, logical) < 0.3f * s) b.thorax = np;
+            }
         }
 
         // ---- Brust verfolgt das Ziel mit begrenzter Drehrate ---------------------------------------
@@ -483,7 +509,7 @@ namespace AntSim
         toAim -= up * math::dot(toAim, up) * 0.7f; // vorwiegend in der Lauffläche
         float dist = math::length(toAim);
         float3 pace = float3::zero(); // gewollte Geschwindigkeit
-        if (!social && (walking || dist > (court ? 0.35f : 0.12f) * s))
+        if (!social && (walking || dist > (court ? 0.5f : 0.12f) * s))
         {
             float3 want = dist > 1e-5f ? toAim / dist : heading;
             // Drehrate: normal ~5 rad/s, schneller wenn der Körper weit hinter dem Ziel ist
@@ -525,7 +551,7 @@ namespace AntSim
         }
         else if (walking) neckTarget = 0.12f * Smooth(i, time * 1.3f);
         neckTarget = math::clamp(neckTarget, -NeckLimit, NeckLimit);
-        b.neck = math::lerp(b.neck, neckTarget, 1.0f - math::exp(-5.0f * dt));
+        b.neck = math::lerp(b.neck, neckTarget, 1.0f - math::exp(-(g.tap != 0 || g.mode == GaitMode::Meet || b.meetT > 0.0f ? 14.0f : 5.0f) * dt));
         float pitch = g.mode == GaitMode::Groom ? -0.35f : carry ? 0.2f : 0.05f;
         if (b.act == FoodRole::Drink || b.act == FoodRole::FeedLarva) pitch = -0.4f;      // Kopf zum Tropfen / zur Larve gesenkt
         else if (b.act == FoodRole::Receiver) pitch = 0.12f;                              // Bettlerin hebt den Kopf leicht
@@ -614,6 +640,9 @@ namespace AntSim
         if (g.tap != 0) b.meetT = math::max(b.meetT, 0.1f);
         if (b.meetT < -2.0f && b.contactDist < 0.15f * s && b.contactFacing < -0.3f && Hash01(i * 977 + (int)(time * 2.0f)) < 0.5f)
             b.meetT = 0.5f + Hash01(i * 31 + (int)time) * 1.0f;
+        // Wer wach daneben steht, erwidert das Betasten
+        if (b.meetT < -3.0f && !walking && b.awake > 0.5f && g.mode != GaitMode::Groom && b.act == FoodRole::None && b.contactDist < 0.24f * s && Hash01(i * 613 + (int)(time * 2.0f)) < 0.3f)
+            b.meetT = 0.6f + Hash01(i * 37 + (int)time) * 1.2f;
         if (social) { b.contact = target; b.contactDist = math::distance(b.head, target); b.meetT = 0.0f; }
 
         // ---- Oben: Boden unter dem Körper, aber träge und mit leichtem Zug zur Schwerkraft ---------------
@@ -1292,6 +1321,9 @@ namespace AntSim
 
         if (collect != 0 && b.act == FoodRole::None)
         {
+            // Beim Antippen zählt die Partnerin, auch wenn sie noch weiter weg steht als die Nachbarliste reicht
+            const int with = mate != nullptr ? mate[i] : -1;
+            if (with >= 0 && with < nAnts && src[with].init != 0) { bestJ = with; bestHead = math::distance(b.head, src[with].head); }
             b.contactDist = bestHead;
             if (bestJ >= 0) { b.contact = src[bestJ].head; b.contactFacing = math::dot(b.heading, src[bestJ].heading); }
         }
@@ -1603,6 +1635,7 @@ namespace AntSim
         job.cropCapacity = Food.Settings != nullptr ? Food.RefVolume() : 0.6f;
         job.begThreshold = Food.Settings != nullptr && Food.Settings->enabled ? Food.Settings->begThreshold : -1.0f;
         job.bodies = Bodies;
+        job.mate = (int)Taps.Mate.size() == n ? Taps.Mate.data() : nullptr;
         job.contactOnly = Settings->collideIterations > 0 ? 1 : 0; // Wegschieben macht dann die Kollision
         ScheduleParallel(job, n, 32, "BodyStepJob");
 
@@ -1720,6 +1753,7 @@ namespace AntSim
             cj.cellMoved = partCellMoved;
             cj.focus = float4(CollideFocus, extra ? 0.0f : math::max(0.0f, CollideRadius));
             cj.unseen = (int)Unseen.size() == n ? Unseen.data() : nullptr;
+            cj.mate = job.mate;
             cj.dst = bodiesTmp;
             if (it > 0) cj.activeIn = it % 2 == 1 ? partActiveA : partActiveB;
             cj.activeOut = it % 2 == 0 ? partActiveA : partActiveB;
