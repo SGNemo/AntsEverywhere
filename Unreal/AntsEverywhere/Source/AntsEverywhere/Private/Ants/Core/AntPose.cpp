@@ -1383,7 +1383,7 @@ namespace AntVis
             // Geberin beim Füttern weit offen
             const AntSim::byte mode = a.gaitMode;
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
-                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.30f; // fast geschlossen, die Zahnreihen greifen ineinander
+                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.31f + 0.13f * AP_Hash01(a.id, 0xB6); // je Tier etwas anders: ganz zu sehen die Kiefer von vorn aus wie eine Lippe
             if (a.carryGrain) open = scan ? AP_ScanGrainJaw(a.grainSize, s) : AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;

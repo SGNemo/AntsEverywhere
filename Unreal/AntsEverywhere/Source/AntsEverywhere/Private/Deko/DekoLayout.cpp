@@ -252,6 +252,35 @@ namespace Deko
 		}
 		if (h.DecoBodies.size() != h.Deco.size() + 1) return;
 		const AntSim::DecoBody& rock = h.DecoBodies.back();
+		// ---- Am Fuß der Wand: Steine und Splitt brechen die gerade Linie zwischen Fels und Becken und decken die nackte Erde daneben.
+		// Wo die Rinnsale eintauchen, bleibt das Wasser frei (Orte wie "herd" in BACH_HLSL)
+		for (int i = 0; i < 4500; i++)
+		{
+			const float dx = fein.Range(-12.0f, 19.0f), dz = fein.Range(-8.5f, 1.0f);
+			const float r1 = fein.Next(), r2 = fein.Next(), r3 = fein.Next(), r4 = fein.Next(), r5 = fein.Next();
+			const float x = rock.center.x + dx, z = rock.center.z + dz;
+			if (!gr.Inside(x, z)) continue;
+			const int col = gr.Column(x, z);
+			const bool nass = h.Liquid[col] != 0;
+			float ab = 99.0f; float3 nn(0, 1, 0);
+			if (nass && (!rock.Distance(float3(x, h.Stream.front().pos.y, z), ab, nn) || ab < -1.0f || ab > (r1 < 0.12f ? 4.5f : 1.0f + 1.7f * r2))) continue; // sie lehnen am Fels
+			if (!nass && (gr.solid[(size_t)col] || h.StreamEdge[col] > 8.0f)) continue;
+			const float size = i < 700 ? 0.15f + 0.24f * r2 * r2 : 0.05f + 0.11f * r2 * r2;
+			bool strahl = false;
+			for (float herd : { -4.2f, -0.8f, 6.6f, 10.2f }) strahl |= nass && m::abs(dx - herd) < (size > 0.14f ? 1.6f : 0.6f);
+			if (strahl) continue;
+			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
+			const int mesh = r3 < 0.25f ? KiesA : r3 < 0.6f ? KiesB : KiesC;
+			Inst q;
+			if (nass)
+			{
+				q.mesh = mesh; q.scale = size; q.yaw = r4 * TwoPi; q.tint = 1.05f + 0.7f * r5;
+				q.pos = gr.World(x, h.Stream.front().pos.y, z) + float3(0, -size * (0.10f + 0.24f * r5), 0);
+			}
+			else q = Place(gr, mesh, x, z, r4 * TwoPi, size, 1.05f + 0.7f * r5, size * 0.6f, 0.6f, size * 0.10f);
+			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.6f);
+			out.push_back(q);
+		}
 		for (int i = 0; i < 12000; i++)
 		{
 			const float dx = rng.Range(-37.0f, 24.0f), dz = rng.Range(-21.0f, 16.0f);
